@@ -37,6 +37,7 @@ class RingSim:
         self.t = 0.0
         self.collided = False
         self.avg_v, self.avg_h = 0.0, self.L / N_VEH - VEH_LEN   # running averages of the AV's own speed and gap
+        self.n_cmd = self.n_filtered = self.n_hard_brake = 0     # safety-filter statistics of the AV
 
     def gaps(self):
         lead = np.roll(self.x, -1)
@@ -62,6 +63,9 @@ class RingSim:
         if self.av is not None and av_acc is not None:
             i = self.av
             acc[i] = self.safe_acc(av_acc, h[i], self.v[i], v_lead[i], tau)
+            self.n_cmd += 1
+            self.n_filtered += acc[i] < av_acc - 1e-6            # the filter reduced the command
+            self.n_hard_brake += acc[i] < AV_ACC_MIN - 1e-6      # ... to below the range of the learned command
         self.v = np.maximum(self.v + acc * DT, 0.0)
         self.x = (self.x + self.v * DT) % self.L
         self.t += DT
