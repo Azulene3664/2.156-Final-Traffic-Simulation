@@ -172,10 +172,17 @@ def fig_ramp_spacetime(out):
             xa = np.concatenate([x_[av] for tt, x_, v_, av in r["rec"]])
             ax.scatter(ta[::4], xa[::4], color=INK, s=0.08, linewidths=0, rasterized=True)
         ax.axhline(sim.MERGE_X, color=INK2, lw=0.7, ls="--")
+        box = dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9)
+        if pol is None:
+            ax.annotate("queue never clears", xy=(950, 420), xytext=(700, 120), fontsize=7.5, fontweight="bold", color=INK,
+                        bbox=box, arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8))
+        else:
+            ax.annotate("merge queue clears", xy=(1010, 600), xytext=(1000, 330), fontsize=7.5, fontweight="bold", color=INK, ha="center",
+                        bbox=box, arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8))
         ax.set(title=("(a) Human drivers only" if pol is None else "(b) 10 % AVs, merge-aware rule")
                + f", {r['outflow_vph']:.0f} veh/h", xlabel="time (s)", xlim=(0, 1200), ylim=(0, sim.LENGTH))
         ax.grid(False)
-    axes[0].set_ylabel("position (m)")
+    axes[0].set_ylabel("position along the road (m)")
     axes[0].text(20, sim.MERGE_X + 12, "on-ramp", color=INK2, fontsize=7)
     cb = fig.colorbar(sc, ax=axes, fraction=0.025, pad=0.015)
     cb.set_label("speed (m/s)"); cb.outline.set_visible(False)
