@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}</style>
+</head>
+<body>
+<title>Two-lane On-ramp Demo (20% AVs)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#16202b; --muted:#5d6b7a; --line:#d5dbe2;
+  --road:#c9d0d8; --slow:#d1495b; --fast:#2f7fd0; --av:#f0a202; --ok:#1c8f63; --queue:#8a96a3; --link:#16202b;
+  --display:"Space Grotesk","Inter",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#10161d; --panel:#18212b; --ink:#e8eef4; --muted:#93a1b0; --line:#2b3744;
+  --road:#33414f; --slow:#ef6b7b; --fast:#5aa6f0; --av:#ffbe3d; --ok:#45c493; --queue:#6f7d8b; --link:#ffbe3d; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#10161d; --panel:#18212b; --ink:#e8eef4; --muted:#93a1b0; --line:#2b3744;
+  --road:#33414f; --slow:#ef6b7b; --fast:#5aa6f0; --av:#ffbe3d; --ok:#45c493; --queue:#6f7d8b; --link:#ffbe3d; color-scheme:dark }
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;
+  padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--display);font-weight:600;font-size:1.55rem;margin:0;text-wrap:balance}
+.lede{margin:0;color:var(--muted);max-width:72ch}
+.group{display:flex;flex-direction:column;gap:8px}
+.label{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;font:inherit;font-weight:500;padding:9px 12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg button:focus-visible{outline:2px solid var(--fast);outline-offset:2px}
+.controls{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px 20px;align-items:start}
+@media (max-width:760px){.controls{grid-template-columns:minmax(0,1fr)}}
+.hint{color:var(--muted);font-size:.85rem;margin:0}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.phead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+.phead h2{font-family:var(--display);font-size:1.05rem;font-weight:600;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:.82rem;color:var(--muted)}
+.stats b{font-family:var(--display);font-size:1.15rem;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:4px}
+canvas{display:block;width:100%;border-radius:6px}
+.road{aspect-ratio:1600/330}
+.st{aspect-ratio:1600/300;background:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.82rem;color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.line{display:inline-block;width:18px;height:0;border-top:3px solid var(--link);margin-right:5px;vertical-align:3px}
+table{border-collapse:collapse;width:100%;font-size:.88rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+tr.sel td{background:color-mix(in srgb,var(--av) 16%,transparent);font-weight:600}
+tr.mean td{color:var(--muted);font-style:italic}
+tr.sep td{border-bottom:2px solid var(--line)}
+.tablebox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto}
+.bad{color:var(--slow);font-weight:600}
+</style>
+<div class="wrap">
+  <header class="group">
+    <h1>Two lanes, one on-ramp, 20 % controlled cars</h1>
+    <p class="lede">An 800 m road with two lanes; the on-ramp merges into the lower (right) lane at 600 m. Human drivers follow the IDM car-following model and change lanes with MOBIL. Every 5th car entering the main road is a controlled car (yellow, 20 %); it controls its speed only and never changes lane. Both roads below receive <b>exactly the same arrivals</b>.</p>
+  </header>
+
+  <div class="controls">
+    <div class="group">
+      <span class="label">Who drives the yellow cars (bottom road)</span>
+      <div class="seg" id="ctrl">
+        <button type="button" data-c="fixed" aria-pressed="false">Constant 20 m/s</button>
+        <button type="button" data-c="pi" aria-pressed="false">PI with saturation</button>
+        <button type="button" data-c="lin0" aria-pressed="true">Learned rule, no sharing</button>
+        <button type="button" data-c="lin200" aria-pressed="false">Learned rule, AVs share info</button>
+      </div>
+      <p class="hint" id="ctrlhint"></p>
+      <div class="seg" id="tseed" style="max-width:520px">
+        <button type="button" data-t="1" aria-pressed="true">Tuning run 1</button>
+        <button type="button" data-t="2" aria-pressed="false">Tuning run 2</button>
+        <button type="button" data-t="3" aria-pressed="false">Tuning run 3</button>
+      </div>
+    </div>
+    <div class="group">
+      <span class="label">Playback</span>
+      <div class="seg" id="speed">
+        <button type="button" data-s="1" aria-pressed="false">1×</button>
+        <button type="button" data-s="5" aria-pressed="true">5×</button>
+        <button type="button" data-s="20" aria-pressed="false">20×</button>
+        <button type="button" id="restart">New traffic</button>
+      </div>
+      <span class="label" style="margin-top:4px">Show</span>
+      <div class="seg" id="view">
+        <button type="button" data-v="0" aria-pressed="true">Right lane (merge)</button>
+        <button type="button" data-v="1" aria-pressed="false">Left lane</button>
+        <button type="button" id="links" aria-pressed="true">AV links</button>
+      </div>
+      <p class="hint">A 5 minute warm-up is skipped; the clock starts afterwards. Jams need a few minutes to build up, so use 20× to see them.</p>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="phead"><h2>All human drivers</h2>
+      <div class="stats"><span><b id="v1">–</b>mean speed so far, m/s</span><span><b id="o1">–</b>cars leaving per hour</span><span><b id="w1">–</b>cars waiting to enter</span></div></div>
+    <canvas class="road" id="road1" width="1600" height="330" aria-label="Animated two-lane road with an on-ramp, human drivers only"></canvas>
+    <canvas class="st" id="st1" width="1600" height="300" aria-label="Space-time diagram of speeds, human drivers only"></canvas>
+  </div>
+
+  <div class="pane">
+    <div class="phead"><h2 id="t2">Yellow cars driven by</h2>
+      <div class="stats"><span><b id="v2">–</b>mean speed so far, m/s</span><span><b id="o2">–</b>cars leaving per hour</span><span><b id="w2">–</b>cars waiting to enter</span><span><b id="n2">–</b>other AVs within 200 m</span><span id="coll"></span></div></div>
+    <canvas class="road" id="road2" width="1600" height="330" aria-label="Animated two-lane road with an on-ramp, with controlled cars"></canvas>
+    <canvas class="st" id="st2" width="1600" height="300" aria-label="Space-time diagram of speeds, with controlled cars"></canvas>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:var(--slow)"></i>slow</span>
+    <span><i class="dot" style="background:var(--fast)"></i>fast</span>
+    <span><i class="dot" style="background:var(--av)"></i>controlled car</span>
+    <span><i class="dot" style="background:var(--queue)"></i>waiting to merge</span>
+    <span><i class="line"></i>two AVs within 200 m of each other (they can exchange messages)</span>
+    <span>Upper lane = left (fast) lane, lower lane = right lane where the ramp merges. Lower panels: speed along the road (left to right), time running downwards over the last 15 minutes of the selected lane; dashed line = merge point.</span>
+  </div>
+
+  <div class="tablebox">
+    <div class="label" style="margin-bottom:6px">Results of the study at 20 % AVs: average of 10 test runs (900 s each)</div>
+    <table id="tbl"></table>
+    <p class="hint" style="margin-top:8px" id="note"></p>
+  </div>
+</div>
+<script>
+const D = {"W":{"lin0":[[0.1236,0.3372,0.193,-0.294,0.0821,0.2775,1.0619,0.1524,0.2561,1.0884,-0.4089,0.5905,-0.6157,0.4982,-0.6563,0.8297,-0.1959,0.3284],[-0.6554,0.3158,-0.1318,-0.4317,-0.3855,0.429,0.8522,0.2621,1.4695,-0.7284,0.6327,1.0934,-0.0471,1.1042,-0.8703,1.753,0.2471,0.0469],[-0.1399,-0.0398,0.1911,-0.1113,0.2494,0.4777,-0.1611,0.3459,-0.1641,1.1447,0.2755,-0.085,0.1319,0.4988,-0.5906,1.0631,-0.2365,0.7254]],"lin200":[[0.2294,0.8794,-0.5431,-1.3364,-1.5173,-0.2451,-0.7328,-0.0905,1.061,1.2245,0.5698,0.2051,1.5044,1.3568,-1.2155,0.8979,-0.1191,0.3012,-0.6581,-0.0424,0.407,0.1401,-0.2499,-0.6848,-0.6513,-0.7605,0.3364,0.1563,0.2221,-0.4708,-0.8657,0.1629,-0.5742,0.5424,-0.8082,0.8188,1.7869],[0.2957,-0.2319,1.2148,-1.1656,0.4847,0.1882,0.7658,1.0378,0.8276,-0.3022,1.4275,0.3574,0.2707,0.5382,0.222,1.0264,0.5566,0.6254,-0.3736,-0.3752,1.1879,-0.2822,0.7776,-0.995,0.2352,-0.2538,-0.515,-0.6347,-0.7007,-0.2391,-0.6784,-0.3646,0.7037,0.7029,0.4076,-0.4665,0.6699],[0.3095,0.6567,0.1775,0.5851,-0.3927,-1.0007,-0.2697,-0.4767,1.1171,0.7487,-0.569,0.949,-0.1525,-0.4181,-0.3585,-0.1816,0.3372,0.5584,0.3923,0.9054,1.0448,1.3038,0.2934,0.591,-0.4271,0.6647,1.6924,-0.1678,0.293,-0.2346,-0.2139,0.9105,-0.1073,0.0529,-0.917,-0.3891,0.2774]]},"R":[{"k":"human","name":"Human drivers only","speed":14.28,"outflow":4171,"waiting":94,"slow":3.6,"sys":0.295},{"k":"fixed","name":"Constant 20 m/s","speed":19.0,"outflow":4491,"waiting":18,"slow":0.3,"sys":0.555},{"k":"pi","name":"PI with saturation","speed":20.28,"outflow":4430,"waiting":33,"slow":1.4,"sys":0.538},{"k":"lin0_1","name":"Learned rule, no sharing · tuning run 1","speed":23.03,"outflow":4504,"waiting":14,"slow":0.1,"sys":0.69},{"k":"lin0_2","name":"Learned rule, no sharing · tuning run 2","speed":23.33,"outflow":4506,"waiting":15,"slow":0.1,"sys":0.696},{"k":"lin0_3","name":"Learned rule, no sharing · tuning run 3","speed":23.08,"outflow":4510,"waiting":14,"slow":0.2,"sys":0.687},{"k":"mean0","cls":"mean sep","name":"  average of the 3 runs, no sharing","speed":23.15,"outflow":4507,"waiting":14,"slow":0.13,"sys":0.691},{"k":"lin200_1","name":"Learned rule, AVs share info · tuning run 1","speed":22.44,"outflow":4493,"waiting":16,"slow":0.2,"sys":0.665},{"k":"lin200_2","name":"Learned rule, AVs share info · tuning run 2","speed":22.22,"outflow":4478,"waiting":25,"slow":0.4,"sys":0.605},{"k":"lin200_3","name":"Learned rule, AVs share info · tuning run 3","speed":21.96,"outflow":4457,"waiting":28,"slow":0.3,"sys":0.567},{"k":"mean200","cls":"mean sep","name":"  average of the 3 runs, AVs share info","speed":22.21,"outflow":4476,"waiting":23,"slow":0.3,"sys":0.612}],"NOTE":"From <code>ramp2lane/results_compare_ramp2lane_av20.csv</code> (10 test seeds, demand 2000 veh/h per lane + 600 veh/h on the ramp, every 5th car an AV). <b>System speed</b> = mean speed ÷ 30 m/s with cars waiting to enter counted as standing: the number the controllers were tuned for. Each learned rule was tuned three times (tuning runs 1-3); the three runs of one kind differ only in the random seed of the optimiser. The animation uses its own random traffic, so a single run can differ from these averages. <b>What the table says:</b> every controller beats human drivers, but giving the AVs the messages of other AVs did not help (system speed 0.612 vs 0.691 without)."};
+// ======== simulator: a port of ramp2lane/sim.py, observe.py, controllers.py, rollout.py ========
+const LENGTH=800, MERGE=600, VL=5, DT=0.1, V0=30, T=1, A=1, B=1.5, S0=2, DELTA=4, NOISE=0.2;
+const VRAMP=20, BMERGE=3, ACCMIN=-1.5, ACCMAX=1, BRAKE=5, MEM=30, FREE=200;
+const LC_EVERY=5, LC_COOL=5, MOBIL_P=0.2, B_SAFE=4, A_TH=0.2;
+const CTRL=5, VT=30, VS=30, HS=50, QM=2000/3600, QR=600/3600, AV_EVERY=5, COMM=200;
+const N_OWN=17, SQ=2*Math.sqrt(A*B), NB=100, NR=900;
+const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(6.283185307*r())}
+function poisson(lam,r){const L=Math.exp(-lam);let k=0,p=1;do{k++;p*=r()}while(p>L);return k-1}
+function idm(v,vl,gap){const s=S0+Math.max(0,v*T+v*(v-vl)/SQ);return A*(1-Math.pow(v/V0,DELTA)-Math.pow(s/Math.max(gap,0.01),2))}
+
+// ---- observation of the AVs (observe.py): 17 own features + 19 message features ----
+const capg=g=>Math.min(g,2*HS)/HS;
+function info(S,nb,i){
+  const V=S.veh,v=V[i],L=nb.lead[i],F=nb.foll[i],LO=nb.leadO[i],FO=nb.follO[i];
+  return {lg:L>=0?V[L].x-v.x-VL:FREE, ld:L>=0?V[L].v-v.v:0, fg:F>=0?v.x-V[F].x-VL:FREE, fd:F>=0?V[F].v-v.v:0,
+    log:LO>=0?V[LO].x-v.x-VL:FREE, lod:LO>=0?V[LO].v-v.v:0, fog:FO>=0?v.x-V[FO].x-VL:FREE, fod:FO>=0?V[FO].v-v.v:0,
+    la:L>=0&&V[L].av?1:0, fa:F>=0&&V[F].av?1:0};
+}
+function ownFeatures(S,nb,i){
+  const v=S.veh[i],f=info(S,nb,i);
+  return [v.v/VS, capg(f.lg), f.ld/VS, capg(f.fg), f.fd/VS, capg(f.log), f.lod/VS, capg(f.fog), f.fod/VS, f.la, f.fa,
+    v.avV/VS, capg(v.avH), (MERGE-v.x)/MERGE, Math.min(S.qr,3)/3, v.lane, S.veh.length/100];
+}
+function messageFeatures(S,nb,av,a,R){            // av: indices of the AVs, a: position of the receiver in av
+  const V=S.veh,i=av[a],msg=new Array(19).fill(0);
+  const best=[null,null],bd=[Infinity,Infinity];let cnt=0;
+  for(let b=0;b<av.length;b++){
+    if(b===a)continue;const dx=V[av[b]].x-V[i].x;if(Math.abs(dx)>R)continue;cnt++;
+    const h=dx>0?0:dx<0?1:-1;if(h<0)continue;
+    if(Math.abs(dx)<bd[h]){bd[h]=Math.abs(dx);best[h]=b}
+  }
+  msg[18]=cnt/5;
+  for(let h=0;h<2;h++){
+    if(best[h]===null)continue;const j=av[best[h]],c=h*9,fj=info(S,nb,j),dx=V[j].x-V[i].x;
+    msg[c]=1;msg[c+1]=dx/R;msg[c+2]=(V[j].v-V[i].v)/VS;msg[c+3]=capg(fj.lg);msg[c+4]=fj.ld/VS;msg[c+5]=capg(fj.fg);msg[c+6]=fj.fd/VS;
+    msg[c+7]=V[j].lane===V[i].lane?1:0;msg[c+8]=V[j].v/VS;
+  }
+  return msg;
+}
+function countInRange(S,av,R){let s=0;for(let a=0;a<av.length;a++)for(let b=0;b<av.length;b++)if(a!==b&&Math.abs(S.veh[av[a]].x-S.veh[av[b]].x)<=R)s++;return s/av.length}
+
+// ---- controllers (controllers.py): action in [-1,1] = target speed 0..30 m/s ----
+const speedToAction=v=>clip(2*v/VT-1,-1,1);
+function makePolicy(kind,t){
+  if(kind==='fixed')return {comm:0,f:(S,av,nb)=>av.map(()=>speedToAction(20))};
+  if(kind==='pi')return {comm:0,f:(S,av,nb)=>av.map(i=>{
+    const o=ownFeatures(S,nb,i),v=o[0]*VS,dx=o[1]*HS,vavg=o[11]*VS,vlead=v+o[2]*VS,gamma=2,gl=7,gu=30,vc=1;
+    const dxs=Math.max(2*(vlead-v),4),vt=vavg+vc*clip((dx-gl)/(gu-gl),0,1),al=clip((dx-dxs)/gamma,0,1),be=1-0.5*al;
+    return speedToAction(be*(al*vt+(1-al)*vlead)+(1-be)*v)})};
+  const w=(kind==='lin0'?D.W.lin0:D.W.lin200)[t-1],comm=kind==='lin0'?0:COMM,n=comm>0?N_OWN+19:N_OWN;
+  return {comm,f:(S,av,nb)=>av.map((i,a)=>{
+    let o=ownFeatures(S,nb,i);if(comm>0)o=o.concat(messageFeatures(S,nb,av,a,comm));
+    let s=w[n];for(let k=0;k<n;k++)s+=w[k]*o[k];return clip(s,-1,1)})};
+}
+
+class Sim{
+  constructor(seed,avEvery,pol){
+    this.ra=rng(seed*3+1);this.rn=rng(seed*3+2);this.rl=rng(seed*3+3);this.pol=pol;this.avEvery=avEvery;
+    this.veh=[];this.nid=0;this.t=0;this.k=0;this.qm=[0,0];this.qr=0;this.nEnt=0;this.exited=0;this.coll=0;this.nLC=0;
+    this.target=new Map();this.t0=0;this.sumV=0;this.nV=0;this.sysAcc=0;this.nSteps=0;this.cSum=0;this.cN=0;
+    this.acS=[new Float32Array(NB),new Float32Array(NB)];this.acN=[new Uint16Array(NB),new Uint16Array(NB)];this.rows=[[],[]];
+  }
+  add(x,v,lane,av){this.veh.push({x,v,lane,av,id:this.nid++,avV:v,avH:20,cool:0})}
+  neighbours(){
+    const V=this.veh,n=V.length,lead=new Int32Array(n).fill(-1),foll=new Int32Array(n).fill(-1),leadO=new Int32Array(n).fill(-1),follO=new Int32Array(n).fill(-1);
+    const by=[[],[]];for(let i=0;i<n;i++)by[V[i].lane].push(i);
+    for(const a of by)a.sort((p,q)=>V[p].x-V[q].x);
+    for(let l=0;l<2;l++){const a=by[l];for(let j=0;j<a.length-1;j++){lead[a[j]]=a[j+1];foll[a[j+1]]=a[j]}}
+    for(let l=0;l<2;l++){const a=by[l],o=by[1-l];if(!o.length)continue;
+      for(const i of a){const xi=V[i].x;let lo=0,hi=o.length;while(lo<hi){const m=(lo+hi)>>1;if(V[o[m]].x<=xi)lo=m+1;else hi=m}
+        if(lo<o.length)leadO[i]=o[lo];if(lo>0)follO[i]=o[lo-1]}}
+    return {lead,foll,leadO,follO};
+  }
+  leaders(){
+    const V=this.veh,lead=new Int32Array(V.length).fill(-1),by=[[],[]];
+    for(let i=0;i<V.length;i++)by[V[i].lane].push(i);
+    for(const a of by){a.sort((p,q)=>V[p].x-V[q].x);for(let j=0;j<a.length-1;j++)lead[a[j]]=a[j+1]}
+    return lead;
+  }
+  mobil(){
+    const V=this.veh,n=V.length;if(n<2)return;
+    let nb=this.neighbours();
+    const perm=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(this.rl()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]]}
+    const acc=(f,lead)=>{if(f<0)return 0;const a=V[f];return lead<0?idm(a.v,a.v,FREE):idm(a.v,V[lead].v,V[lead].x-a.x-VL)};
+    for(const i of perm){
+      const v=V[i];if(v.cool>0||v.av)continue;                       // AVs never change lane
+      const li=nb.lead[i],fi=nb.foll[i],ln=nb.leadO[i],fn=nb.follO[i];
+      const gf=ln>=0?V[ln].x-v.x-VL:FREE,gb=fn>=0?v.x-V[fn].x-VL:FREE;
+      if(gf<=0||gb<=0)continue;
+      const ac=acc(i,li),acn=acc(i,ln),an=acc(fn,ln),ann=acc(fn,i),ao=acc(fi,i),aon=acc(fi,li);
+      if(ann<-B_SAFE||acn<-B_SAFE)continue;
+      if(acn-ac+MOBIL_P*((ann-an)+(aon-ao))>A_TH){v.lane=1-v.lane;v.cool=LC_COOL;this.nLC++;nb=this.neighbours()}
+    }
+  }
+  step(){
+    let V=this.veh;const tau=DT*CTRL;
+    if(this.pol&&this.k%CTRL===0){
+      const av=[];for(let i=0;i<V.length;i++)if(V[i].av)av.push(i);
+      if(av.length){const nb=this.neighbours(),act=this.pol.f(this,av,nb);this.target=new Map();av.forEach((i,j)=>this.target.set(V[i].id,act[j]));
+        this.cSum+=countInRange(this,av,COMM);this.cN++}
+    }
+    const n=V.length;
+    if(n){
+      const lead=this.leaders(),acc=new Array(n),vl=new Array(n),h=new Array(n);
+      for(let i=0;i<n;i++){const L=lead[i];vl[i]=L>=0?V[L].v:V[i].v;h[i]=L>=0?V[L].x-V[i].x-VL:FREE;
+        acc[i]=clip(idm(V[i].v,vl[i],h[i])+NOISE*gauss(this.rn),-6,A+0.5)}
+      if(this.pol)for(let i=0;i<n;i++)if(V[i].av){
+        const a=this.target.get(V[i].id),cmd=a===undefined?ACCMAX:clip((clip(a,-1,1)+1)/2*VT-V[i].v,ACCMIN,ACCMAX);
+        const vs=-BRAKE*tau+Math.sqrt((BRAKE*tau)**2+vl[i]**2+2*BRAKE*Math.max(h[i]-1,0));
+        acc[i]=clip(Math.min(cmd,(vs-V[i].v)/tau),-BRAKE,ACCMAX)}
+      for(let i=0;i<n;i++){const v=V[i];v.v=Math.max(v.v+acc[i]*DT,0);v.x+=v.v*DT;v.cool=Math.max(v.cool-DT,0)}
+      const lead2=this.leaders(),kk=DT/MEM;
+      for(let i=0;i<n;i++){const L=lead2[i],g=L>=0?V[L].x-V[i].x-VL:FREE;if(L>=0&&g<=0)this.coll++;
+        V[i].avV+=kk*(V[i].v-V[i].avV);V[i].avH+=kk*(Math.min(g,FREE)-V[i].avH)}
+      const keep=V.filter(v=>v.x<=LENGTH);if(keep.length<n){this.exited+=n-keep.length;this.veh=V=keep}
+      if(this.k%LC_EVERY===0)this.mobil();
+    }
+    this.t+=DT;this.k++;
+    for(let l=0;l<2;l++){                                              // main-road inflow, per lane
+      this.qm[l]+=poisson(QM*DT,this.ra);
+      if(this.qm[l]){
+        let rear=null;for(const v of this.veh)if(v.lane===l&&(rear===null||v.x<rear.x))rear=v;
+        const gap=rear?rear.x-VL:FREE,vin=rear?Math.min(V0,rear.v):V0;
+        if(gap>=S0+vin*T){this.nEnt++;this.add(0,vin,l,this.avEvery>0&&this.nEnt%this.avEvery===0);this.qm[l]--}
+      }
+    }
+    this.qr+=poisson(QR*DT,this.ra);                                  // on-ramp: merge into the right lane (lane 0)
+    if(this.qr){
+      let f=null,b=null;
+      for(const v of this.veh)if(v.lane===0){if(v.x>MERGE){if(f===null||v.x<f.x)f=v}else if(b===null||v.x>b.x)b=v}
+      const front=f?f.x-VL-MERGE:FREE;
+      if(front>=S0){
+        const vr=f?Math.min(VRAMP,Math.sqrt(f.v**2+2*BMERGE*(front-S0))):VRAMP;
+        const back=b?MERGE-VL-b.x:FREE,need=S0+(b?Math.max(b.v**2-vr**2,0)/(2*BMERGE):0);
+        if(back>=need){this.add(MERGE,vr,0,false);this.qr--}
+      }
+    }
+    const W=this.veh;
+    if(W.length){let s=0;for(const v of W){s+=v.v;this.sumV+=v.v;this.nV++;const bn=Math.floor(v.x/LENGTH*NB);if(bn>=0&&bn<NB){this.acS[v.lane][bn]+=v.v;this.acN[v.lane][bn]++}}
+      this.sysAcc+=s/((W.length+this.qm[0]+this.qm[1]+this.qr)*V0)}
+    this.nSteps++;
+    if(this.k%10===0){for(let l=0;l<2;l++){this.rows[l].push(Array.from(this.acS[l],(s,b)=>this.acN[l][b]?s/this.acN[l][b]:-1));if(this.rows[l].length>NR)this.rows[l].shift();this.acS[l].fill(0);this.acN[l].fill(0)}}
+  }
+  warm(sec){for(let i=0;i<sec/DT;i++)this.step();this.rows=[[],[]];this.acS.forEach(a=>a.fill(0));this.acN.forEach(a=>a.fill(0));
+    this.sumV=this.nV=this.exited=this.coll=this.nLC=this.sysAcc=this.nSteps=this.cSum=this.cN=0;this.t0=this.t}
+}
+
+// ======== UI ========
+const $=id=>document.getElementById(id);
+let ctrl='lin0',tuning=1,speed=5,seed=1,H,P,acc=0,last=null,stLane=0,showLinks=true;
+const NAMES={fixed:'Constant 20 m/s',pi:'PI with saturation',lin0:'Learned rule, no sharing',lin200:'Learned rule, AVs share info'};
+const HINTS={
+  fixed:'Every yellow car simply tries to keep 20 m/s (it still brakes for the car ahead through a safety filter). No learning.',
+  pi:'A standard "PI with saturation" rule from the literature (Stern et al.): follow the car ahead, but drift towards the car\'s own 30 s average speed to smooth out waves.',
+  lin0:'Target speed = a weighted sum of 17 things the car measures itself: its speed, gap and relative speed to the cars around it (both lanes), whether they are AVs, distance to the merge point, cars waiting on the ramp... The 18 weights were found with CMA-ES.',
+  lin200:'The same rule plus messages from the nearest AV ahead and behind within 200 m (their speeds, gaps and relative speeds, lane...). 36 inputs, 37 weights, found with CMA-ES. In our tests these messages gave no measurable gain.'};
+function press(g,b){g.querySelectorAll('button[aria-pressed]').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+function reset(){
+  H=new Sim(seed,0,null);P=new Sim(seed,AV_EVERY,makePolicy(ctrl,tuning));H.warm(300);P.warm(300);
+  const lrn=ctrl==='lin0'||ctrl==='lin200';
+  $('t2').textContent='Yellow cars (20 %) driven by: '+NAMES[ctrl]+(lrn?' · tuning run '+tuning:'');$('ctrlhint').textContent=HINTS[ctrl];
+  $('tseed').style.display=lrn?'flex':'none';
+  const key=lrn?ctrl+'_'+tuning:ctrl;
+  [...$('tbl').querySelectorAll('tr[data-k]')].forEach(r=>r.classList.toggle('sel',r.dataset.k===key));
+}
+$('ctrl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ctrl=b.dataset.c;press($('ctrl'),b);reset()});
+$('tseed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tuning=+b.dataset.t;press($('tseed'),b);reset()});
+$('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='restart'){seed=(seed*7919+13)%100003;reset();return}speed=+b.dataset.s;press($('speed'),b)});
+$('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='links'){showLinks=!showLinks;b.setAttribute('aria-pressed',showLinks);return}
+  stLane=+b.dataset.v;$('view').querySelectorAll('button[data-v]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function mix(a,b,t){const x=rgb(a),y=rgb(b);return 'rgb('+x.map((c,i)=>Math.round(c+(y[i]-c)*t)).join(',')+')'}
+const PX0=30,PXW=1540,px=x=>PX0+x/LENGTH*PXW,LANEY=[200,150],RAMP0=[px(360),312];
+function drawRoad(cv,S,links){
+  const g=cv.getContext('2d'),W=cv.width,Hh=cv.height;g.clearRect(0,0,W,Hh);
+  const slow=css('--slow'),fast=css('--fast'),muted=css('--muted');
+  g.lineCap='butt';g.strokeStyle=css('--road');g.lineWidth=40;
+  for(const y of LANEY){g.beginPath();g.moveTo(px(0),y);g.lineTo(px(LENGTH),y);g.stroke()}
+  g.strokeStyle=css('--bg');g.lineWidth=2;g.setLineDash([14,12]);g.beginPath();g.moveTo(px(0),175);g.lineTo(px(LENGTH),175);g.stroke();g.setLineDash([]);
+  const end=[px(MERGE),LANEY[0]+14];g.strokeStyle=css('--road');g.lineWidth=30;g.beginPath();g.moveTo(RAMP0[0],RAMP0[1]);g.lineTo(end[0],end[1]);g.stroke();
+  g.setLineDash([8,7]);g.strokeStyle=muted;g.lineWidth=2;g.beginPath();g.moveTo(px(MERGE),LANEY[1]-42);g.lineTo(px(MERGE),LANEY[1]-24);g.stroke();g.setLineDash([]);
+  g.fillStyle=muted;g.font='500 26px Inter, system-ui, sans-serif';g.textAlign='center';g.fillText('merge point',px(MERGE),LANEY[1]-52);
+  g.textAlign='left';g.fillText('cars waiting to enter: '+(S.qm[0]+S.qm[1]),PX0,44);
+  g.fillText('waiting on the ramp: '+S.qr,RAMP0[0]+30,RAMP0[1]-6);
+  const dx=end[0]-RAMP0[0],dy=end[1]-RAMP0[1],d=Math.hypot(dx,dy),ux=dx/d,uy=dy/d,ang=Math.atan2(dy,dx);
+  g.fillStyle=css('--queue');
+  for(let m=0;m<Math.min(S.qr,7);m++){g.save();g.translate(end[0]-ux*(28+m*26),end[1]-uy*(28+m*26));g.rotate(ang);g.beginPath();g.roundRect(-11,-7,22,14,4);g.fill();g.restore()}
+  const carL=VL/LENGTH*PXW*1.3,carW=15,V=S.veh;
+  if(links){                                                         // AVs within 200 m: nearest AV ahead of each AV
+    const av=V.filter(v=>v.av);g.strokeStyle=css('--link');g.lineWidth=3;g.globalAlpha=.75;
+    for(const a of av){let bj=null;for(const b of av)if(b!==a&&b.x>a.x&&b.x-a.x<=COMM&&(bj===null||b.x<bj.x))bj=b;
+      if(bj){g.beginPath();g.moveTo(px(a.x)-carL/2,LANEY[a.lane]);g.lineTo(px(bj.x)-carL/2,LANEY[bj.lane]);g.stroke()}}
+    g.globalAlpha=1;
+  }
+  for(const pass of [false,true])for(const v of V){
+    if(v.av!==pass)continue;
+    g.fillStyle=pass?css('--av'):mix(slow,fast,clip(v.v/25,0,1));
+    g.beginPath();g.roundRect(px(v.x)-carL,LANEY[v.lane]-carW/2,carL,carW,3);g.fill();
+    if(pass){g.strokeStyle=css('--ink');g.lineWidth=2;g.stroke()}
+  }
+  g.fillStyle=muted;g.textAlign='right';g.fillText('time '+Math.floor(S.t-S.t0)+' s',W-PX0,44);
+}
+function drawST(cv,S){
+  const g=cv.getContext('2d'),W=cv.width,Hh=cv.height,rows=S.rows[stLane];
+  const off=drawST.off||(drawST.off=document.createElement('canvas'));off.width=NB;off.height=NR;
+  const og=off.getContext('2d'),im=og.createImageData(NB,NR),bg=rgb(css('--bg')),s=rgb(css('--slow')),f=rgb(css('--fast'));
+  for(let r=0;r<NR;r++)for(let b=0;b<NB;b++){
+    const v=r<rows.length?rows[r][b]:-1,o=(r*NB+b)*4;let c=bg;
+    if(v>=0){const u=clip(v/25,0,1);c=[0,1,2].map(i=>Math.round(s[i]+(f[i]-s[i])*u))}
+    im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;
+  }
+  og.putImageData(im,0,0);g.clearRect(0,0,W,Hh);g.imageSmoothingEnabled=false;g.drawImage(off,0,0,NB,NR,PX0,0,PXW,Hh);
+  g.setLineDash([8,7]);g.strokeStyle=css('--ink');g.globalAlpha=.6;g.lineWidth=2;g.beginPath();g.moveTo(px(MERGE),0);g.lineTo(px(MERGE),Hh);g.stroke();g.setLineDash([]);g.globalAlpha=1;
+  g.font='500 22px Inter, system-ui, sans-serif';g.fillStyle=css('--muted');g.textAlign='left';g.lineWidth=5;g.strokeStyle=css('--panel');
+  const lab=(stLane?'left lane · ':'right lane · ')+(rows.length<NR?'start of run':'15 min ago');g.strokeText(lab,PX0+8,24);g.fillText(lab,PX0+8,24);
+  const y=Math.min(rows.length,NR)/NR*Hh;g.strokeText('now',PX0+8,Math.max(y-6,46));g.fillText('now',PX0+8,Math.max(y-6,46));
+}
+function stats(S,iv,io,iw){
+  const el=S.t-S.t0;$(iv).textContent=S.nV?(S.sumV/S.nV).toFixed(1):'–';
+  $(io).textContent=el>=60?Math.round(S.exited/el*3600):'–';$(iw).textContent=S.qm[0]+S.qm[1]+S.qr;
+}
+function frame(ts){
+  if(last===null)last=ts;acc+=Math.min(ts-last,100)/1000*speed/DT;last=ts;
+  let n=Math.min(Math.floor(acc),300);acc-=Math.floor(acc);
+  while(n-->0){H.step();P.step()}
+  drawRoad($('road1'),H,false);drawST($('st1'),H);drawRoad($('road2'),P,showLinks);drawST($('st2'),P);
+  stats(H,'v1','o1','w1');stats(P,'v2','o2','w2');
+  $('n2').textContent=P.cN?(P.cSum/P.cN).toFixed(1):'–';
+  $('coll').innerHTML=P.coll?'<span class="bad">collisions: '+P.coll+'</span>':'';
+  requestAnimationFrame(frame);
+}
+// results table
+(function(){
+  $('tbl').innerHTML='<tr><th>Controller</th><th>Mean speed, m/s</th><th>Cars out per hour</th><th>Cars waiting at the end</th><th>Time below 5 m/s</th><th>System speed</th></tr>'+
+    D.R.map(r=>`<tr data-k="${r.k}" class="${r.cls||''}"><td>${r.name}</td><td>${r.speed.toFixed(1)}</td><td>${r.outflow}</td><td>${r.waiting}</td><td>${r.slow.toFixed(1)} %</td><td>${r.sys.toFixed(3)}</td></tr>`).join('');
+  $('note').innerHTML=D.NOTE;
+})();
+reset();requestAnimationFrame(frame);
+</script>
+
+</body>
+</html>

@@ -51,3 +51,18 @@ Open-road experiments (first attempt, described in the report)
 
 Dependencies: evaluation/requirements.txt
               cma (only for ring/tune_cma.py)
+
+Two-lane on-ramp road (ramp2lane/): 2 lanes, ramp merges into the right lane at 600 m, demand 2000 veh/h per lane + 600 on the ramp,
+human drivers IDM + MOBIL lane changes, AVs control speed only. Does information sharing between AVs help?
+
+  # linear controller tuned with CMA-ES; --comm 0 = no messages from other AVs, --comm 200 = messages from AVs within 200 m
+  for s in 1 2 3; do for c in 0 200; do python ramp2lane/tune_cma.py --comm $c --seed $s --gens 30 --popsize 15 --procs 4; done; done            # 10 % AVs -> models/ramp2lane/
+  for s in 1 2 3; do for c in 0 200; do python ramp2lane/tune_cma.py --comm $c --seed $s --gens 30 --popsize 15 --procs 4       --av_every 5 --models ramp2lane_av20; done; done                                                                                          # 20 % AVs -> models/ramp2lane_av20/
+  python ramp2lane/tune_cma.py --comm 200 --seed 1 --tag _warm --sigma 0.1 --init models/ramp2lane/linear_comm0_seed1.json                       # warm start from the no-sharing optimum
+  python ramp2lane/compare.py                                                  # 10 % AVs -> ramp2lane/results_compare.csv
+  python ramp2lane/compare.py --models ramp2lane_av20 --av_every 5             # 20 % AVs -> ramp2lane/results_compare_ramp2lane_av20.csv
+  python ramp2lane/ablate.py                                                   # do the tuned controllers use the messages? (messages replaced by their mean)
+  python ramp2lane/ablate.py --models ramp2lane_av20 --av_every 5
+  python ramp2lane/plot_results.py                                             # -> ramp2lane/figures/results.png
+  Demos: demo/ramp_demo.html (single-lane ramp), demo/ramp2lane_demo.html (two lanes, 20 % AVs); open in a browser.
+  Not done: the third warm-start run (seed 3), small-network CMA-ES, PPO on the two-lane road.
