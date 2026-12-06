@@ -18,6 +18,14 @@ On-ramp road (800 m, vehicles merge at 600 m, demand 2000 + 400 veh/h, every 10t
   for s in 1 2 3; do python ramp/train.py --steps 3000000 --seed $s --envs 4 --out models/ramp/ppo_seed$s; done
   python ramp/compare.py          # human / fixed target / PI saturation / CMA-ES / PPO -> ramp/results_compare.csv
 
+Realism tests and robust tuning (actuation delay, sensor noise, mixed drivers, weaker AV; see ring/sim.py)
+
+  python ring/realism.py          # existing ring controllers under each condition -> ring/results_realism.csv
+  python ramp/realism.py          # same on the on-ramp road -> ramp/results_realism.csv
+  for s in 1 2 3; do python ring/tune_cma.py --robust --seed $s --out models/robust/ring_linear_robust_seed$s.json; done
+  for s in 1 2 3; do python ramp/tune_cma.py --kind linear --n_obs 7 --robust --seed $s --out models/robust/ramp_linear7_robust_seed$s.json; done
+  (rerun the two realism scripts afterwards to include the robust controllers)
+
 Open-road experiments (first attempt, described in the report)
 
   python training/train.py        # PPO v2 on the open road

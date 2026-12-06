@@ -17,14 +17,15 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sim  # noqa: E402
-from env import CTRL_EVERY, HORIZON_S, WARMUP_S, observe, to_acc  # noqa: E402
+from env import CTRL_EVERY, H_SCALE, HORIZON_S, V_SCALE, WARMUP_S, observe, to_acc  # noqa: E402
 
 WAVE_SPREAD, SMOOTH_S, HOLD_S, RECOVERY_S = 0.5, 10.0, 30.0, 100.0
 
 
-def warm_up(ring_length, seed, warmup_s=WARMUP_S):
-    """22 human drivers for warmup_s seconds. Identical for every controller, so it can be reused."""
-    s = sim.RingSim(ring_length, np.random.default_rng(seed), av_index=0)
+def warm_up(ring_length, seed, warmup_s=WARMUP_S, real=None):
+    """22 human drivers for warmup_s seconds. Identical for every controller, so it can be reused.
+    real: realism settings, see ring/sim.py."""
+    s = sim.RingSim(ring_length, np.random.default_rng(seed), av_index=0, real=real)
     for _ in range(int(warmup_s / sim.DT)):
         s.step(None)
     return s
@@ -40,11 +41,13 @@ def smoothed_spread(sd):
     return out
 
 
-def rollout(ring_length, seed, policy=None, record=False, last_s=100.0, warmup_s=WARMUP_S, state=None):
+def rollout(ring_length, seed, policy=None, record=False, last_s=100.0, warmup_s=WARMUP_S, state=None, real=None):
     """policy: function obs -> action in [-1, 1] (it may have a reset() method), or None for 22
     human drivers. The random stream is identical with and without the AV until control starts.
     state: a simulator returned by warm_up() (it is copied, not modified)."""
-    s = copy.deepcopy(state) if state is not None else warm_up(ring_length, seed, warmup_s)
+    s = copy.deepcopy(state) if state is not None else warm_up(ring_length, seed, warmup_s, real)
+    noise = s.real["obs_noise"] * np.array([0.3 / V_SCALE, 0.3 / V_SCALE, 1.0 / H_SCALE, 0.0, 0.0], dtype=np.float32)
+    obs_rng = np.random.default_rng([seed, 7])
     if hasattr(policy, "reset"):
         policy.reset()
     n_ctrl = int(HORIZON_S / sim.DT)
@@ -54,7 +57,10 @@ def rollout(ring_length, seed, policy=None, record=False, last_s=100.0, warmup_s
     n_done = n_ctrl
     for k in range(n_ctrl):
         if policy is not None and k % CTRL_EVERY == 0:
-            action = policy(observe(s))
+            obs = observe(s)
+            if noise.any():
+                obs = obs + noise * obs_rng.normal(size=5).astype(np.float32)
+            action = policy(obs)
         cmd = to_acc(action, s.v[s.av]) if action is not None else None
         v_before = s.v.copy()
         s.step(cmd, tau=sim.DT * CTRL_EVERY)

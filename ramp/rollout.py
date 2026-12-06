@@ -8,6 +8,8 @@ Observation of an AV (local): own speed, speed difference to the leader, gap to 
 import os
 import sys
 
+from collections import deque
+
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,9 +38,14 @@ def to_acc(action, v):
     return np.clip(K_SPEED * (v_target - v), sim.AV_ACC_MIN, sim.AV_ACC_MAX)
 
 
-def rollout(seed, policy=None, av_every=10, q_main=2000.0, q_ramp=100.0, record=False):
-    """policy: function (n, 5) observations -> n actions, or None (all vehicles driven by IDM)."""
-    s = sim.RampSim(seed, q_main, q_ramp, av_every if policy is not None else 0)
+def rollout(seed, policy=None, av_every=10, q_main=2000.0, q_ramp=100.0, record=False, real=None):
+    """policy: function (n, 5) observations -> n actions, or None (all vehicles driven by IDM).
+    real: realism settings (see ring/sim.py): actuation delay, sensor noise, mixed drivers, weak AV."""
+    s = sim.RampSim(seed, q_main, q_ramp, av_every if policy is not None else 0, real=real)
+    n_delay = int(round(s.real["delay_s"] / sim.DT))
+    pending = deque()                                        # (time step at which it takes effect, targets)
+    obs_rng = np.random.default_rng([seed, 7])
+    noise_scale = s.real["obs_noise"] * np.array([0.3 / V_SCALE, 0.3 / V_SCALE, 1.0 / H_SCALE, 0, 0, 0, 0])
     n_warm, n_meas = int(WARMUP_S / sim.DT), int(MEASURE_S / sim.DT)
     target = {}                                              # entry time of an AV -> its current action
     sum_v = sum_v2 = n_vt = n_slow = sum_a2 = sys_speed = 0.0
@@ -53,8 +60,13 @@ def rollout(seed, policy=None, av_every=10, q_main=2000.0, q_ramp=100.0, record=
         if policy is not None and s.av.any():
             idx = np.nonzero(s.av)[0]
             if k % CTRL_EVERY == 0:
-                act = np.asarray(policy(observe(s, idx, getattr(policy, 'n_obs', 5))), dtype=float).reshape(-1)
-                target = dict(zip(s.t_in[idx].tolist(), act))
+                obs = observe(s, idx, getattr(policy, 'n_obs', 5))
+                if noise_scale.any():
+                    obs = obs + (noise_scale[:obs.shape[1]] * obs_rng.normal(size=obs.shape)).astype(np.float32)
+                act = np.asarray(policy(obs), dtype=float).reshape(-1)
+                pending.append((k + n_delay, dict(zip(s.t_in[idx].tolist(), act))))
+            while pending and pending[0][0] <= k:
+                target = pending.popleft()[1]
             cmd = np.zeros(len(s.x))
             a = np.array([target.get(t, np.nan) for t in s.t_in[idx].tolist()])
             c = to_acc(np.nan_to_num(a), s.v[idx])

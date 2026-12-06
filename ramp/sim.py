@@ -20,10 +20,12 @@ AV_ACC_MIN, AV_ACC_MAX = -1.5, 1.0
 AV_BRAKE_MAX = 5.0
 MEMORY_S = 30.0
 FREE_GAP = 200.0                       # gap reported when there is no vehicle ahead
+# Realism settings, as on the ring (ring/sim.py); delay_s and obs_noise are applied in ramp/rollout.py
+REAL_DEFAULT = dict(delay_s=0.0, obs_noise=0.0, driver_spread=0.0, weak_av=False)
 
 
 class RampSim:
-    def __init__(self, seed, q_main=2000.0, q_ramp=100.0, av_every=0, noise_std=NOISE_STD):
+    def __init__(self, seed, q_main=2000.0, q_ramp=100.0, av_every=0, noise_std=NOISE_STD, real=None):
         """q_main, q_ramp: demand in vehicles/hour. av_every = 10: every 10th main-road vehicle is an AV."""
         self.rng_arr = np.random.default_rng([seed, 1])      # arrivals: identical for every controller
         self.rng = np.random.default_rng([seed, 2])          # driver noise
@@ -37,6 +39,10 @@ class RampSim:
         self.n_entered = self.n_merged = self.n_exited = self.n_collisions = 0
         self.travel_times = []
         self.n_cmd = self.n_filtered = self.n_hard_brake = 0
+        self.real = dict(REAL_DEFAULT, **(real or {}))
+        self.rng_drv = np.random.default_rng([seed, 3])      # driver types: identical for every controller
+        self.T_hw, self.a_max = np.zeros(0), np.zeros(0)
+        self.av_acc_max, self.av_brake_max = (0.5, 3.0) if self.real["weak_av"] else (AV_ACC_MAX, AV_BRAKE_MAX)
 
     # ------------------------------------------------------------------ helpers
     def gaps(self):
@@ -54,6 +60,9 @@ class RampSim:
         self.av = np.insert(self.av, j, av)
         self.avg_v, self.avg_h = np.insert(self.avg_v, j, v), np.insert(self.avg_h, j, 20.0)
         self.t_in = np.insert(self.t_in, j, self.t)
+        sp = self.real["driver_spread"]
+        f_T, f_a = (1 + sp * self.rng_drv.uniform(-1, 1, 2)) if sp > 0 else (1.0, 1.0)
+        self.T_hw, self.a_max = np.insert(self.T_hw, j, T_HW * f_T), np.insert(self.a_max, j, A_MAX * f_a)
 
     # ------------------------------------------------------------------ one time step
     def step(self, av_cmd=None, tau=DT):
@@ -61,14 +70,14 @@ class RampSim:
         n = len(self.x)
         if n:
             h, vl = self.gaps(), self.lead_speeds()
-            s_star = S0 + np.maximum(0.0, self.v * T_HW + self.v * (self.v - vl) / (2 * np.sqrt(A_MAX * B_COMF)))
-            acc = A_MAX * (1 - (self.v / V0) ** DELTA - (s_star / np.maximum(h, 0.01)) ** 2)
-            acc = np.clip(acc + self.rng.normal(0.0, self.noise_std, n), -6.0, A_MAX + 0.5)
+            s_star = S0 + np.maximum(0.0, self.v * self.T_hw + self.v * (self.v - vl) / (2 * np.sqrt(self.a_max * B_COMF)))
+            acc = self.a_max * (1 - (self.v / V0) ** DELTA - (s_star / np.maximum(h, 0.01)) ** 2)
+            acc = np.clip(acc + self.rng.normal(0.0, self.noise_std, n), -6.0, self.a_max + 0.5)
             if av_cmd is not None and self.av.any():
                 i = np.nonzero(self.av)[0]
-                b = AV_BRAKE_MAX
+                b = self.av_brake_max
                 v_safe = -b * tau + np.sqrt((b * tau) ** 2 + vl[i] ** 2 + 2 * b * np.maximum(h[i] - 1.0, 0.0))
-                a = np.clip(np.minimum(av_cmd[i], (v_safe - self.v[i]) / tau), -b, AV_ACC_MAX)
+                a = np.clip(np.minimum(av_cmd[i], (v_safe - self.v[i]) / tau), -b, self.av_acc_max)
                 self.n_cmd += len(i)
                 self.n_filtered += int((a < av_cmd[i] - 1e-6).sum())
                 self.n_hard_brake += int((a < AV_ACC_MIN - 1e-6).sum())
@@ -87,6 +96,7 @@ class RampSim:
                 keep = ~out
                 self.x, self.v, self.av = self.x[keep], self.v[keep], self.av[keep]
                 self.avg_v, self.avg_h, self.t_in = self.avg_v[keep], self.avg_h[keep], self.t_in[keep]
+                self.T_hw, self.a_max = self.T_hw[keep], self.a_max[keep]
         self.t += DT
 
         # main-road inflow: a waiting vehicle enters as soon as there is room, at a speed it can keep
