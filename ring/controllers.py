@@ -104,4 +104,9 @@ def load_ppo(path):
     from stable_baselines3 import PPO
     model = PPO.load(path, device="cpu", custom_objects=dict(
         learning_rate=0.0, lr_schedule=lambda _: 0.0, clip_range=lambda _: 0.2))
-    return lambda obs: model.predict(obs, deterministic=True)[0][0]
+    f = lambda obs: model.predict(obs, deterministic=True)[0][0]
+    cfg = path.replace(".zip", "_config.json")
+    if os.path.exists(cfg):                       # ablation runs record their action mode
+        import json
+        f.action_mode = json.load(open(cfg)).get("action_mode", "speed")
+    return f

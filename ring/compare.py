@@ -39,6 +39,9 @@ def controllers():
     for path in sorted(glob.glob(os.path.join(ROOT, "models", "repeat", "ring_linear_cma_seed*.json"))):
         params = json.load(open(path))["params"]
         c["linear CMA-ES seed " + path[-6]] = lambda L, p=params: Linear(p)
+    for path in sorted(glob.glob(os.path.join(ROOT, "models", "robust", "ring_linear_robust_seed*.json"))):
+        params = json.load(open(path))["params"]
+        c["robust linear CMA-ES seed " + path[-6]] = lambda L, p=params: Linear(p)
     main_model = os.path.join(ROOT, "models", "ring_ppo.zip")
     if os.path.exists(main_model):
         ppo = load_ppo(main_model)
@@ -46,6 +49,13 @@ def controllers():
     for path in sorted(glob.glob(os.path.join(ROOT, "models", "repeat", "ring_ppo_seed*.zip"))):
         f = load_ppo(path)
         c["PPO seed " + path[-5]] = lambda L, f=f: f
+    for path in sorted(glob.glob(os.path.join(ROOT, "models", "warm", "ring_ppo_warm_seed?.zip"))):
+        f = load_ppo(path)
+        c["PPO warm-start seed " + path[-5]] = lambda L, f=f: f
+    for kind in ("accel", "nospread"):                     # ablations of the PPO design
+        for path in sorted(glob.glob(os.path.join(ROOT, "models", "ablation", f"ring_ppo_{kind}_seed?.zip"))):
+            f = load_ppo(path)
+            c[f"PPO ablation {kind} seed " + path[-5]] = lambda L, f=f: f
     return c
 
 

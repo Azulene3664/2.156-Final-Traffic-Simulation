@@ -37,16 +37,21 @@ def observe(s):
                      s.avg_v / V_SCALE, min(s.avg_h, 2 * H_SCALE) / H_SCALE], dtype=np.float32)
 
 
-def to_acc(action, v):
-    """Policy output in [-1, 1] -> target speed in [0, V_TARGET_MAX] -> acceleration command."""
+def to_acc(action, v, mode="speed"):
+    """Policy output in [-1, 1] -> acceleration command.
+    mode 'speed' (default): target speed in [0, V_TARGET_MAX], then a proportional controller.
+    mode 'accel' (ablation): the output is the acceleration itself, scaled to [AV_ACC_MIN, AV_ACC_MAX]."""
+    if mode == "accel":
+        a = float(np.clip(action, -1.0, 1.0))
+        return a * (sim.AV_ACC_MAX if a > 0 else -sim.AV_ACC_MIN)
     v_target = (float(np.clip(action, -1.0, 1.0)) + 1.0) / 2.0 * V_TARGET_MAX
     return float(np.clip(K_SPEED * (v_target - v), sim.AV_ACC_MIN, sim.AV_ACC_MAX))
 
 
 class RingEnv(gym.Env):
-    def __init__(self, length_range=(220.0, 270.0), seed=None, spread_penalty=SPREAD_PENALTY):
+    def __init__(self, length_range=(220.0, 270.0), seed=None, spread_penalty=SPREAD_PENALTY, action_mode="speed"):
         super().__init__()
-        self.length_range, self.spread_penalty = length_range, spread_penalty
+        self.length_range, self.spread_penalty, self.action_mode = length_range, spread_penalty, action_mode
         self.rng = np.random.default_rng(seed)
         self.action_space = spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
         self.observation_space = spaces.Box(-5.0, 5.0, shape=(5,), dtype=np.float32)
@@ -66,7 +71,7 @@ class RingEnv(gym.Env):
     def step(self, action):
         speed, spread, cmd = 0.0, 0.0, 0.0
         for _ in range(CTRL_EVERY):
-            cmd = to_acc(action[0], self.sim.v[self.sim.av])
+            cmd = to_acc(action[0], self.sim.v[self.sim.av], self.action_mode)
             self.sim.step(cmd, tau=sim.DT * CTRL_EVERY)
             speed += self.sim.v.mean()
             spread += self.sim.v.std()

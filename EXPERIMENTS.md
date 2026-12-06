@@ -31,6 +31,13 @@ Figures for the final report
   python ramp/sweep.py            # demand / AV-share sweep incl. robust controllers -> ramp/results_sweep.csv
   python figures/make_figures.py  # figures/fig1-fig4 from the saved result files
 
+PPO ablations (ring) and the summary table of all metrics
+
+  for s in 1 2 3; do python ring/train.py --steps 3000000 --lr 1e-3 --seed $s --action_mode accel --out models/ablation/ring_ppo_accel_seed$s; done
+  for s in 1 2 3; do python ring/train.py --steps 3000000 --lr 1e-3 --seed $s --spread_penalty 0 --out models/ablation/ring_ppo_nospread_seed$s; done
+  python ring/compare.py          # now also includes the robust, warm-started and ablation models
+  python figures/metrics_table.py # -> figures/metrics_ring.csv, figures/metrics_ramp.csv
+
 Open-road experiments (first attempt, described in the report)
 
   python training/train.py        # PPO v2 on the open road

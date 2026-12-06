@@ -61,7 +61,7 @@ def rollout(ring_length, seed, policy=None, record=False, last_s=100.0, warmup_s
             if noise.any():
                 obs = obs + noise * obs_rng.normal(size=5).astype(np.float32)
             action = policy(obs)
-        cmd = to_acc(action, s.v[s.av]) if action is not None else None
+        cmd = to_acc(action, s.v[s.av], getattr(policy, "action_mode", "speed")) if action is not None else None
         v_before = s.v.copy()
         s.step(cmd, tau=sim.DT * CTRL_EVERY)
         a = (s.v - v_before) / sim.DT                      # realised acceleration

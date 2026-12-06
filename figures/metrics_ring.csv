@@ -1,0 +1,11 @@
+controller,crowded: wave removed,"crowded: dissipation time (s, median)","crowded: recovery speed (m/s, first 100 s)","crowded: final speed (m/s, last 100 s)",crowded: RMS accel. all vehicles (m/s^2),crowded: safety filter active,less crowded: wave removed,"less crowded: dissipation time (s, median)","less crowded: recovery speed (m/s, first 100 s)","less crowded: final speed (m/s, last 100 s)",less crowded: RMS accel. all vehicles (m/s^2),less crowded: safety filter active
+22 human drivers,0%,-,2.27,2.27,0.73,-,0%,-,3.82,3.77,0.88,-
+PI with saturation [Stern et al.],75%,55,2.31,2.95,0.34,2%,98%,68,3.93,5.51,0.35,2%
+"FollowerStopper [Stern et al.], told L",0%,-,2.20,2.31,0.53,0%,40%,215,3.91,4.84,0.58,0%
+"fixed 0.8 x uniform-flow speed, told L",100%,87,2.38,2.58,0.31,5%,100%,84,4.10,4.40,0.35,4%
+PPO (5 training runs),0%,-,2.37,2.39,0.57,38%,94%,85,4.32,5.22,0.35,9%
+"PPO, warm-started from the linear rule (3 runs)",73%,59,2.59,3.08,0.34,19%,73%,82,4.43,5.52,0.37,28%
+PPO ablation: direct acceleration (3 runs),0%,-,2.41,2.37,0.47,20%,0%,-,4.37,5.24,0.41,19%
+PPO ablation: no speed-spread reward (3 runs),0%,-,2.35,2.34,0.70,59%,10%,148,3.97,4.05,0.73,35%
+"linear rule, CMA-ES (3 runs)",100%,56,2.65,3.31,0.31,20%,100%,66,4.49,5.64,0.35,34%
+"linear rule, robust CMA-ES (3 runs)",100%,59,2.62,3.29,0.32,18%,92%,65,4.52,5.60,0.36,36%
