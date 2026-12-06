@@ -26,6 +26,11 @@ Realism tests and robust tuning (actuation delay, sensor noise, mixed drivers, w
   for s in 1 2 3; do python ramp/tune_cma.py --kind linear --n_obs 7 --robust --seed $s --out models/robust/ramp_linear7_robust_seed$s.json; done
   (rerun the two realism scripts afterwards to include the robust controllers)
 
+Figures for the final report
+
+  python ramp/sweep.py            # demand / AV-share sweep incl. robust controllers -> ramp/results_sweep.csv
+  python figures/make_figures.py  # figures/fig1-fig4 from the saved result files
+
 Open-road experiments (first attempt, described in the report)
 
   python training/train.py        # PPO v2 on the open road

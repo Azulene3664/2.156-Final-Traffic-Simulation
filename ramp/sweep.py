@@ -33,6 +33,8 @@ def load():
         c["local linear CMA-ES seed " + p[-6]] = ("linear", json.load(open(p))["params"])
     for p in sorted(glob.glob(os.path.join(ROOT, "models", "ramp_aware", "linear7_cma_seed*.json"))):
         c["merge-aware linear CMA-ES seed " + p[-6]] = ("linear", json.load(open(p))["params"])
+    for p in sorted(glob.glob(os.path.join(ROOT, "models", "robust", "ramp_linear7_robust_seed*.json"))):
+        c["robust merge-aware CMA-ES seed " + p[-6]] = ("linear", json.load(open(p))["params"])
     return c
 
 
