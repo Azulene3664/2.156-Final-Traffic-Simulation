@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Learning Simple Controllers for Mixed-Autonomy Traffic</title>
+<style>
+@page { size: 36in 48in; margin: 0; }
+:root {
+  --ink: #14212b; --ink2: #3d4a55; --muted: #6b7782; --line: #d3d8dd;
+  --band: #14212b; --panel: #f4f6f8; --accent: #1a9e74; --accent-dk: #0b5e45; --warn: #c8423b; --av: #e08a1e;
+  --sans: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { width: 36in; height: 48in; background: #fff; color: var(--ink); font-family: var(--sans); font-size: 27pt; line-height: 1.32;
+       -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow: hidden; }
+header { background: var(--band); color: #fff; padding: 0.85in 1.1in 0.75in; }
+.course { font-size: 24pt; letter-spacing: 0.06em; text-transform: uppercase; color: #9fb3c2; margin: 0 0 0.25in; }
+h1 { font-size: 96pt; line-height: 1.06; margin: 0 0 0.3in; font-weight: 700; letter-spacing: -0.01em; }
+.authors { font-size: 38pt; margin: 0; font-weight: 500; }
+.take { background: #e6f4ee; border-bottom: 6px solid var(--accent); padding: 0.55in 1.1in; display: flex; gap: 0.6in; align-items: center; }
+.take .label { font-size: 26pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-dk); flex: 0 0 auto; }
+.take p { margin: 0; font-size: 40pt; line-height: 1.22; font-weight: 600; color: var(--ink); }
+main { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75in; padding: 0.7in 1.1in 0; height: 34.6in; }
+.col { display: flex; flex-direction: column; gap: 0.5in; min-width: 0; }
+section h2 { font-size: 44pt; margin: 0 0 0.18in; font-weight: 700; color: var(--ink); padding-bottom: 0.1in; border-bottom: 4px solid var(--ink); }
+section h2 .n { color: var(--accent); margin-right: 0.18in; }
+p { margin: 0 0 0.16in; }
+ul { margin: 0 0 0.12in; padding-left: 0.5in; }
+li { margin-bottom: 0.08in; }
+b { font-weight: 700; }
+.fig { margin: 0.12in 0 0.1in; }
+.fig img { width: 100%; display: block; }
+.cap { font-size: 21pt; color: var(--muted); line-height: 1.25; margin-top: 0.06in; }
+.find { background: var(--panel); border-left: 10px solid var(--accent); padding: 0.18in 0.3in; margin: 0.12in 0 0; }
+.find.bad { border-left-color: var(--warn); }
+.find p:last-child { margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 24pt; font-variant-numeric: tabular-nums; margin: 0.08in 0 0.1in; }
+th, td { padding: 0.07in 0.12in; text-align: center; border-bottom: 1.5px solid var(--line); }
+th { font-weight: 700; border-bottom: 3px solid var(--ink); font-size: 22pt; }
+td:first-child, th:first-child { text-align: left; }
+tr.win td { font-weight: 700; color: var(--accent-dk); }
+.pill { display: inline-block; padding: 0 0.12in; border-radius: 0.12in; font-weight: 700; font-size: 22pt; }
+.pill.g { background: #d7efe5; color: var(--accent-dk); }
+.pill.r { background: #f6dcda; color: #8f2a24; }
+.swatch { display: inline-block; width: 0.32in; height: 0.22in; border-radius: 0.05in; vertical-align: 0.02in; margin-right: 0.08in; }
+.loop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.16in; margin: 0.12in 0 0.18in; }
+.loop div { background: var(--panel); border-top: 8px solid var(--accent); padding: 0.16in 0.18in; font-size: 22pt; line-height: 1.25; }
+.loop b { display: block; font-size: 25pt; margin-bottom: 0.06in; color: var(--accent-dk); }
+footer { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 4px solid var(--ink);
+         padding: 0.45in 1.1in; display: grid; grid-template-columns: 1fr auto; gap: 0.6in; align-items: center; }
+footer .refs { font-size: 17pt; color: var(--ink2); line-height: 1.3; }
+footer .refs b { font-size: 20pt; display: block; margin-bottom: 0.06in; color: var(--ink); }
+footer .qr { display: flex; align-items: center; gap: 0.3in; }
+footer .qr img { width: 2.4in; height: 2.4in; }
+footer .qr span { font-size: 20pt; color: var(--ink2); max-width: 4.2in; line-height: 1.3; }
+</style>
+</head>
+<body>
+<header>
+  <p class="course">2.156 AI &amp; ML for Engineering Design &nbsp;|&nbsp; Fall 2026 &nbsp;|&nbsp; Final Project</p>
+  <h1>Learning Simple Controllers for Mixed-Autonomy Traffic</h1>
+  <p class="authors">Senpeng Lin, Shengtao Shen</p>
+</header>
+
+<div class="take">
+  <span class="label">Take-home</span>
+  <p>A few self-driving cars can reduce traffic jams. Simple learned rules and the right information matter more than complex AI.</p>
+</div>
+
+<main>
+<div class="col">
+  <section>
+    <h2><span class="n">1</span>Question</h2>
+    <p>Stop-and-go waves form even with no accident: small driver variations grow along a dense line of cars [1]. One well-driven car can remove such a wave [2], and earlier work trained this car with deep reinforcement learning (RL) [3, 4].</p>
+    <ul>
+      <li>Can a few automated cars remove these waves?</li>
+      <li>Is deep RL needed, or does a <b>simple rule tuned by an optimizer</b> do as well?</li>
+      <li>Is the limit the <b>model</b>, or the <b>information</b> the car has?</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Setup</h2>
+    <div class="fig"><img src="scenarios.png" alt="Ring road and on-ramp road"></div>
+    <p>Own Python simulators (Gymnasium). Human drivers: Intelligent Driver Model with random noise. <span class="swatch" style="background:var(--av)"></span>Controlled cars pick a target speed every 0.5 s, behind a safety filter.</p>
+    <p>Compared, all with the same inputs (own speed, gap and speed difference to the car ahead, 30 s averages): a published rule, <b>PI with saturation</b> [2]; <b>PPO</b> deep RL with a ~1,300-weight network; and a <b>linear rule</b> with 6 weights tuned by <b>CMA-ES</b>. <b>Merge-aware</b> adds distance to the merge and whether a car waits on the ramp.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>How the rule is learned</h2>
+    <div class="loop">
+      <div><b>1 Propose</b>CMA-ES samples 16 candidate weight sets</div>
+      <div><b>2 Simulate</b>each one drives full episodes in the simulator</div>
+      <div><b>3 Score</b>mean speed minus speed spread; <i>worst case</i> over conditions</div>
+      <div><b>4 Update</b>shift the search toward the best candidates, repeat 50&ndash;60 times</div>
+    </div>
+    <p>No gradients and no reward per step: each candidate is judged on whole episodes. 3,200&ndash;46,080 episodes per tuning run, minutes on a laptop.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Success metrics</h2>
+    <p><b>Wave removed</b> = spread of car speeds stays below 0.5 m/s until the end. Also: dissipation time, recovery speed, throughput, comfort, and safety-filter use. Every method trained or tuned 3&ndash;5 times; 10 unseen test seeds per case.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>Ring road: a 6-number rule beats deep RL</h2>
+    <div class="fig"><img src="../figures/fig1_ring_comparison.png" alt="Ring road comparison"></div>
+    <p class="cap">Density increases to the left. Bands: range over training runs. Grey: densities seen in training.</p>
+    <div class="find">
+      <p><span class="pill g">100%</span> The CMA-ES rule removed the wave in every test, at every density, in all 3 tuning runs.</p>
+      <p><span class="pill r">0%</span> PPO never removed it on crowded rings (5 of 5 runs), and leaned on the safety filter 38% of the time.</p>
+    </div>
+  </section>
+</div>
+
+<div class="col">
+  <section>
+    <h2><span class="n">6</span>Real-world conditions</h2>
+    <p>No re-tuning. Command delay 0.5&ndash;1 s, sensor noise, mixed drivers (&plusmn;25%), a weaker car, and all combined.</p>
+    <div class="fig"><img src="../figures/fig2_realism.png" alt="Realistic conditions"></div>
+    <div class="find">
+      <p><b>Ring:</b> rule passed 28/28 tests, PI 21/28, PPO 7&ndash;14/28. <b>Ramp:</b> the local rule collapsed with a weaker car. Tuning for the <b>worst case</b> over several conditions fixed it.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">7</span>On-ramp: information beats model size</h2>
+    <div class="fig"><img src="../figures/fig4_ramp_spacetime.png" alt="On-ramp space-time diagram"></div>
+    <p class="cap">Every car over time. Red = slow or stopped. Dashed line = merge.</p>
+    <table>
+      <tr><th>2000 + 400 cars/h, 10% AVs</th><th>Cars/hour</th><th>Travel time</th></tr>
+      <tr><td>Human drivers only</td><td>1970</td><td>83 s</td></tr>
+      <tr><td>PPO, local inputs</td><td>2025&ndash;2058</td><td>76&ndash;83 s</td></tr>
+      <tr><td>Rule, local inputs</td><td>2034&ndash;2050</td><td>76&ndash;77 s</td></tr>
+      <tr><td>PPO, merge-aware</td><td>2038&ndash;2055</td><td>77&ndash;81 s</td></tr>
+      <tr><td>Rule, merge-aware</td><td>2150&ndash;2193</td><td>50&ndash;59 s</td></tr>
+      <tr class="win"><td>Rule, merge-aware, worst-case tuning</td><td>2182&ndash;2226</td><td>45&ndash;48 s</td></tr>
+    </table>
+    <div class="fig"><img src="../figures/fig3_ramp_sweep.png" alt="Throughput gain by demand and AV share"></div>
+    <p class="cap">Gain over human drivers at other demands and AV shares, no re-tuning.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">8</span>Why the simple rule wins</h2>
+    <ul>
+      <li>The winning behaviour is simple: <b>drive steadily</b>, ignore the leader's oscillations, and near the ramp <b>slow down to leave gaps</b>.</li>
+      <li>Ablations: PPO needs both hand-made design choices. With direct acceleration output or without the speed-spread reward, it removed the wave in 0&ndash;10% of tests.</li>
+      <li>Limits: our PPO is smaller than in [3]; simulation only; single lane; merge info needs a roadside unit.</li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<footer>
+  <div class="refs">
+    <b>References</b>
+    [1] Sugiyama et al., New J. Phys. 2008. [2] Stern et al., Transp. Res. C 2018. [3] Wu et al., Flow, IEEE T-RO 2022.
+    [4] Kreidieh, Wu, Bayen, IEEE ITSC 2018. [5] Treiber et al., IDM, Phys. Rev. E 2000. [6] Schulman et al., PPO, 2017. [7] Hansen, CMA-ES tutorial, 2016.
+  </div>
+  <div class="qr">
+    <img src="qr_code.png" alt="QR code to the project repository">
+    <span>Code, models, and the interactive ring-road demo with a density slider (demo/ring_demo.html)</span>
+  </div>
+</footer>
+</body>
+</html>

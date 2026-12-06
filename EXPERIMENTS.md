@@ -38,6 +38,12 @@ PPO ablations (ring) and the summary table of all metrics
   python ring/compare.py          # now also includes the robust, warm-started and ablation models
   python figures/metrics_table.py # -> figures/metrics_ring.csv, figures/metrics_ramp.csv
 
+Final report and poster
+
+  python evaluation/build_final_report.py Final_report.docx    # report from figures/ and the metrics tables (PDF exported with Word)
+  python poster/make_scenarios.py                              # scenario sketch used on the poster
+  (poster/poster.html is printed to a 36 x 48 in PDF with Chrome: Poster_Senpeng_Lin_Shengtao_Shen.pdf)
+
 Open-road experiments (first attempt, described in the report)
 
   python training/train.py        # PPO v2 on the open road
