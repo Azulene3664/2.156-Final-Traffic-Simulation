@@ -65,4 +65,11 @@ human drivers IDM + MOBIL lane changes, AVs control speed only. Does information
   python ramp2lane/ablate.py --models ramp2lane_av20 --av_every 5
   python ramp2lane/plot_results.py                                             # -> ramp2lane/figures/results.png
   Demos: demo/ramp_demo.html (single-lane ramp), demo/ramp2lane_demo.html (two lanes, 20 % AVs); open in a browser.
-  Not done: the third warm-start run (seed 3), small-network CMA-ES, PPO on the two-lane road.
+  Quick PPO, started from the CMA-ES solution (linear rule + small MLP correction, all AVs share data; 20 % AVs, tuning run 1):
+  python ramp2lane/ppo_quick.py --comm 0   --init models/ramp2lane_av20/linear_comm0_seed1.json   --av_every 5 --out models/ramp2lane_av20/ppo_comm0_seed1      # 60 iterations, ~5 min
+  python ramp2lane/ppo_quick.py --comm 200 --init models/ramp2lane_av20/linear_comm200_seed1.json --av_every 5 --out models/ramp2lane_av20/ppo_comm200_seed1
+  python ramp2lane/ppo_quick.py --comm 0 --init models/ramp2lane_av20/linear_comm0_seed1.json --av_every 5 --iters 300 --episodes 32 --std 0.30       --out models/ramp2lane_av20/ppo_long_comm0_seed1                                                                                           # ~70 min (comm 200 was stopped at iteration 60)
+  python ramp2lane/eval_ppo.py                                                 # 10 test seeds -> ramp2lane/results_ppo_av20.csv
+  Result: PPO did not beat its CMA-ES starting point (system speed 0.690 -> 0.679 / 0.697 best, 0.58 final policy); one seed each, so only a rough look.
+  Not done: the third warm-start run (seed 3), small-network CMA-ES, a PPO trained from scratch on the two-lane road, the "purely local" control
+  (own features without the ramp information, so that the messages are the only non-local input).
