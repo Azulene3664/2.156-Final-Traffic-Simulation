@@ -163,13 +163,13 @@ def fig_ramp_spacetime(out):
     fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.4), sharey=True, constrained_layout=True)
     for ax, pol in zip(axes, runs):
         r = rollout(0, pol, q_main=2000.0, q_ramp=400.0, record=True)
-        t = np.concatenate([np.full(len(x), tt) for tt, x, v, av in r["rec"]])
+        t = np.concatenate([np.full(len(x), tt) for tt, x, v, av, *_ in r["rec"]])
         x = np.concatenate([q[1] for q in r["rec"]])
         v = np.concatenate([q[2] for q in r["rec"]])
         sc = ax.scatter(t, x, c=v, cmap=cmap, vmin=0, vmax=30, s=0.15, linewidths=0, rasterized=True)
         if pol is not None:
-            ta = np.concatenate([np.full(int(av.sum()), tt) for tt, x_, v_, av in r["rec"]])
-            xa = np.concatenate([x_[av] for tt, x_, v_, av in r["rec"]])
+            ta = np.concatenate([np.full(int(av.sum()), tt) for tt, x_, v_, av, *_ in r["rec"]])
+            xa = np.concatenate([x_[av] for tt, x_, v_, av, *_ in r["rec"]])
             ax.scatter(ta[::4], xa[::4], color=INK, s=0.08, linewidths=0, rasterized=True)
         ax.axhline(sim.MERGE_X, color=INK2, lw=0.7, ls="--")
         box = dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.9)

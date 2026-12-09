@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Jam Demo</title>
+<style>
+:root {
+  --bg: #eef1f4; --panel: #ffffff; --ink: #14212b; --muted: #5d6873; --line: #d5dbe1;
+  --asphalt: #4b545c; --lane: #ffffff; --human: #dfe5ea; --slow: #e0473e; --av: #f2a01f;
+  --good: #1a9e74; --good-bg: #e3f4ec; --bad-bg: #fbe5e3; --accent: #14212b;
+  --font: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; overflow: hidden; }
+.app { height: 100%; display: grid; grid-template-rows: auto auto 1fr auto; gap: 14px; padding: 16px max(16px, 2vw); }
+
+/* top: scene tabs */
+.top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.top h1 { margin: 0; font-size: clamp(20px, 2.1vw, 30px); font-weight: 700; letter-spacing: -0.01em; margin-right: auto; }
+.tabs { display: flex; gap: 6px; background: var(--panel); padding: 5px; border-radius: 12px; border: 1px solid var(--line); }
+.tabs button { font: inherit; font-weight: 600; font-size: 16px; border: 0; background: transparent; color: var(--muted); padding: 9px 18px; border-radius: 8px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
+
+/* controller choice */
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.choice { font: inherit; text-align: left; background: var(--panel); border: 2px solid var(--line); border-radius: 14px; padding: 12px 16px; cursor: pointer; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; }
+.choice .key { grid-row: span 2; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--bg); color: var(--muted); }
+.choice .name { font-weight: 700; font-size: clamp(16px, 1.4vw, 20px); }
+.choice .what { color: var(--muted); font-size: 14px; }
+.choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink) inset; }
+.choice[aria-pressed="true"] .key { background: var(--ink); color: #fff; }
+.choice:focus-visible, .tabs button:focus-visible, .ctl:focus-visible { outline: 3px solid #2a78d6; outline-offset: 2px; }
+
+/* stage */
+.stage { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 24vw, 360px); gap: 14px; }
+.view { position: relative; background: var(--panel); border-radius: 16px; border: 1px solid var(--line); min-height: 0; overflow: hidden; }
+.view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.status { border-radius: 16px; padding: 16px 18px; background: var(--bad-bg); }
+.status.ok { background: var(--good-bg); }
+.status .big { font-size: clamp(24px, 2.4vw, 34px); font-weight: 700; line-height: 1.1; color: var(--slow); }
+.status.ok .big { color: var(--good); }
+.status .sub { color: var(--muted); margin-top: 6px; font-size: 15px; }
+.metric { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.metric .v { font-size: clamp(26px, 2.6vw, 38px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.metric .l { color: var(--muted); font-size: 14px; margin-top: 2px; }
+.metric .cmp { font-size: 14px; margin-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 6px; flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+.chart .l { color: var(--muted); font-size: 13px; }
+.chart canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+
+/* bottom bar */
+.bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ctl { font: inherit; font-weight: 600; background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+.ctl[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.group { display: flex; gap: 6px; align-items: center; }
+.group .lab { color: var(--muted); font-size: 14px; margin-right: 4px; }
+.legend { display: flex; gap: 16px; color: var(--muted); font-size: 14px; margin-left: auto; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 22px; height: 12px; border-radius: 4px; vertical-align: -1px; margin-right: 6px; border: 1px solid #1b2228; }
+.density { display: flex; align-items: center; gap: 10px; }
+.density input { width: clamp(140px, 14vw, 220px); accent-color: var(--ink); }
+.density output { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); min-width: 9.5em; }
+.keys { color: var(--muted); font-size: 13px; }
+[hidden] { display: none !important; }
+@media (max-width: 900px) { body { overflow: auto; } .app { height: auto; } .stage { grid-template-columns: minmax(0, 1fr); } .view { height: 60vw; } .choices { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <h1 id="title">One car against a phantom traffic jam</h1>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-ring" aria-selected="true">Ring road</button>
+      <button type="button" role="tab" id="tab-ramp" aria-selected="false">On-ramp</button>
+    </div>
+  </div>
+
+  <div class="choices" id="choices"></div>
+
+  <div class="stage">
+    <div class="view"><canvas id="view" aria-label="Animated road"></canvas></div>
+    <div class="side">
+      <div class="status" id="status"><div class="big" id="status-big">Traffic jam</div><div class="sub" id="status-sub"></div></div>
+      <div class="metric"><div class="v" id="m1">-</div><div class="l" id="m1l">average speed (m/s)</div><div class="cmp" id="m1c"></div></div>
+      <div class="metric"><div class="v" id="m2">-</div><div class="l" id="m2l">cars standing still</div><div class="cmp" id="m2c"></div></div>
+      <div class="chart"><div class="l" id="chartl">Size of the jam (spread of car speeds), last 5 min</div><canvas id="chart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="group"><span class="lab">Speed</span>
+      <button type="button" class="ctl" data-speed="1">1&times;</button>
+      <button type="button" class="ctl" data-speed="5">5&times;</button>
+      <button type="button" class="ctl" data-speed="20" aria-pressed="true">20&times;</button>
+    </div>
+    <button type="button" class="ctl" id="restart">Restart</button>
+    <button type="button" class="ctl" id="pause">Pause</button>
+    <div class="density" id="density-box"><span class="lab" style="color:var(--muted);font-size:14px">Density</span>
+      <input type="range" id="density" min="210" max="290" step="10" value="230" aria-label="Ring length">
+      <output id="density-out"></output></div>
+    <span class="keys">Keys: 1 2 3 choose driver &middot; R restart &middot; space pause &middot; Tab switches road</span>
+    <div class="legend">
+      <span><i style="background:var(--human)"></i>human driver</span>
+      <span><i style="background:var(--slow)"></i>slow or stopped</span>
+      <span><i style="background:var(--av)"></i>controlled car</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const WEIGHTS = {"linear":[-4.8477,0.2807,-0.2209,6.8618,0.9681,-1.1395],"ppo":{"W1":[[0.1254,0.0868,0.0815,-0.0447,0.0106],[0.1041,-0.2348,0.0975,-0.281,-0.1656],[0.1074,-0.0476,-0.18,0.089,0.3382],[-0.2241,-0.0421,-0.4853,0.0858,-0.0676],[0.5449,-0.0518,0.1351,0.0455,-0.23],[0.0747,-0.1732,-0.0337,0.0225,-0.0302],[-0.4977,0.0295,0.1005,-0.2595,-0.0552],[-0.384,-0.3476,0.121,-0.3245,0.161],[-0.0699,-0.1359,-0.2733,-0.0342,0.1906],[-0.2033,-0.124,0.1699,-0.2743,-0.6154],[-0.2582,-0.2868,0.091,-0.2939,-0.3494],[0.1281,0.2022,-0.0697,0.1678,0.3114],[-0.1149,0.1264,0.4028,-0.0539,-0.271],[0.2373,0.2686,0.0284,-0.0303,-0.4929],[-0.1765,-0.1022,0.2255,0.1876,0.0786],[-0.2397,-0.7764,-0.2348,0.1802,0.1455],[-0.082,0.0743,-0.2697,-0.0353,-0.237],[-0.1865,0.2161,0.3066,0.2992,-0.0878],[-0.1109,0.0614,-0.0476,0.4386,0.0956],[-0.0197,-0.5294,0.1443,-0.1233,-0.0868],[0.2617,0.3811,-0.0887,0.3952,-0.1092],[-0.4246,-0.5443,0.2401,-0.3635,-0.2138],[0.4673,0.0561,0.1285,0.2963,-0.1539],[-0.0638,-0.1073,-0.1652,0.3094,-0.2564],[-0.1354,-0.0132,-0.7256,0.0052,0.172],[0.4267,-0.131,0.1225,-0.1215,-0.1342],[-0.3498,0.076,0.0857,0.4573,-0.3192],[0.4796,0.1886,-0.095,-0.3425,0.1068],[-0.4073,0.2585,-0.2284,-0.1806,0.063],[0.2805,-0.5598,-0.1444,0.5601,-0.2414],[-0.0167,0.1589,-0.0242,0.0899,-0.1055],[-0.5699,0.1998,0.2011,0.381,-0.1503]],"b1":[-0.065,0.0632,-0.0698,0.0921,-0.073,-0.0124,0.0831,0.0419,0.0511,0.0941,0.0786,-0.1071,0.0542,0.0384,-0.112,0.0124,0.1283,-0.0642,-0.0682,0.0015,-0.0463,0.0513,-0.0794,0.0579,0.0755,-0.0365,0.0465,-0.0547,0.1103,-0.0219,0.0532,0.0477],"W2":[[0.1379,-0.1758,-0.0871,0.1207,0.0742,0.2172,-0.3425,0.1085,-0.3965,-0.5722,-0.0808,-0.0869,0.5454,0.2278,0.1053,0.0008,0.0479,-0.0612,-0.0606,0.1647,0.0984,0.2135,-0.1261,-0.0976,-0.1469,-0.0344,0.0981,0.4672,-0.5265,0.3783,-0.2515,-0.2817],[-0.2694,0.2131,0.2348,0.3376,0.071,-0.0637,0.0717,-0.0922,-0.1484,0.0768,0.133,0.1405,0.4648,-0.0354,-0.3705,0.0641,-0.5232,0.298,-0.0081,0.0296,0.1732,-0.703,0.2184,-0.3043,0.1287,0.4055,0.1318,0.1719,-0.1262,-0.1838,-0.0403,-0.0974],[0.1312,0.0269,-0.1869,0.3455,-0.2351,0.0313,-0.0601,-0.7182,-0.2644,0.3878,0.0834,-0.121,0.1284,0.0301,-0.0296,-0.1592,-0.1327,0.1353,0.2604,0.1018,-0.6627,0.0218,-0.0014,0.1314,0.1078,-0.1626,0.0027,-0.0637,-0.0457,0.4234,-0.081,-0.1739],[0.1714,-0.4153,-0.4232,-0.2308,0.2103,-0.1299,0.3634,-0.1188,-0.167,0.242,-0.3193,0.2258,0.3781,0.1856,0.2846,-0.0072,0.0532,0.1095,-0.1186,-0.0148,-0.0759,-0.1867,-0.1427,0.2142,0.2388,-0.1515,0.3741,0.4034,0.3029,-0.4379,-0.0754,-0.0091],[-0.0426,0.2694,-0.2536,0.088,0.1498,-0.194,0.4016,0.1841,-0.2115,0.0859,0.0025,-0.0978,-0.0222,0.5136,0.1998,0.3841,0.0826,-0.1742,-0.0016,-0.303,-0.5058,0.0124,0.1562,-0.2161,0.0383,-0.1142,-0.3287,-0.3052,-0.6304,-0.293,0.088,0.1097],[0.0542,-0.0635,0.2684,0.2844,0.1801,-0.2071,-0.533,-0.3814,0.2773,0.0864,-0.5776,-0.2296,-0.1889,0.2866,0.5123,0.0274,-0.4598,-0.0744,0.0092,-0.1396,0.3009,-0.1327,-0.3144,-0.0977,-0.1313,0.0889,0.0546,0.0762,-0.0919,-0.1352,0.3691,-0.1655],[0.3416,0.1276,0.1205,0.1255,-0.4458,0.0393,0.249,0.0745,-0.2947,0.1726,0.0811,-0.4328,-0.3102,0.3799,-0.2202,-0.3081,-0.1068,0.0515,-0.161,-0.0117,0.2114,0.0581,-0.2275,-0.0314,-0.0796,-0.0435,0.0454,0.3695,-0.1467,-0.1914,-0.2824,0.6979],[0.0674,0.3782,0.0037,-0.1123,-0.227,-0.0315,-0.3531,0.2512,0.0155,0.1507,0.2656,-0.0294,0.169,0.1917,0.1495,0.2016,-0.0883,-0.3145,0.2685,-0.4045,-0.328,-0.0322,-0.0455,0.2075,-0.1839,0.2364,-0.4188,0.5338,0.5127,-0.1896,-0.3272,-0.1764],[-0.1704,-0.3252,-0.0655,0.1873,-0.3532,0.1803,0.0228,0.3273,-0.0881,0.4587,0.1573,-0.1158,0.3324,0.043,0.0227,-0.0398,-0.1216,0.0927,-0.7579,-0.4937,0.2049,0.1862,0.0865,0.1999,-0.0614,-0.1903,-0.2886,-0.2259,-0.0018,0.0274,0.0955,-0.288],[0.0207,-0.132,-0.0547,-0.1744,-0.0189,0.0931,-0.4641,-0.1657,0.3245,-0.0612,0.0068,0.26,-0.2553,-0.2395,0.2842,-0.0551,-0.2435,-0.0319,-0.4341,0.0057,-0.2211,-0.2902,0.4637,0.4104,0.3138,0.1837,0.0159,0.2756,-0.5027,0.1027,-0.1643,0.3876],[0.013,0.4583,-0.5174,0.207,-0.0304,0.081,0.4868,0.0778,0.5214,-0.1733,0.0689,0.1029,-0.2828,0.098,-0.0618,-0.3452,-0.083,0.0248,-0.2128,-0.0384,-0.0772,-0.1647,-0.1648,0.2583,-0.5152,0.0276,0.1037,0.2721,-0.1497,0.0589,0.0094,-0.517],[0.1142,-0.1311,0.1952,0.4111,-0.0637,0.1643,-0.152,0.4076,-0.0645,0.3526,-0.0764,0.4775,-0.4804,-0.0358,-0.2449,0.4636,0.0346,-0.1314,-0.0484,0.2544,-0.1798,-0.0305,-0.4859,0.1358,0.0497,-0.0949,0.2558,-0.1612,-0.1603,-0.2006,-0.4185,-0.3174],[-0.3783,-0.2932,0.3914,-0.1773,0.1359,-0.0142,0.1167,-0.3768,-0.222,0.0326,0.2771,0.3172,-0.1649,0.1396,0.528,-0.1691,0.1509,0.4954,0.3413,-0.2501,0.3267,-0.1668,-0.0808,0.2028,-0.3969,0.207,-0.0716,-0.0161,-0.275,0.161,-0.2931,-0.0425],[-0.3992,0.1706,-0.412,0.1721,0.1602,-0.2672,-0.4368,-0.0256,-0.0161,0.2479,0.4128,0.238,-0.145,0.2339,0.0747,-0.1772,0.4935,-0.0357,-0.0866,0.2431,0.3001,0.003,0.0351,-0.3335,0.1891,-0.1684,-0.1067,0.3693,-0.0816,-0.1505,0.0792,-0.0251],[0.2354,0.3023,0.1493,-0.186,-0.0442,0.4181,0.086,-0.1725,-0.2008,0.0908,0.0962,0.1398,0.0993,-0.1219,0.0561,0.4553,0.1115,0.0763,-0.0427,0.3632,0.2075,-0.3252,-0.2199,0.3835,-0.1218,-0.3262,-0.4102,0.2235,-0.1193,-0.0351,0.6231,0.085],[0.227,-0.2202,0.0349,0.0226,-0.4814,-0.5214,0.2736,-0.2677,0.4464,-0.2956,0.0026,0.3428,0.0558,-0.0709,-0.0987,0.352,-0.1041,0.2347,0.0254,-0.1051,0.1739,0.1913,-0.2189,-0.2422,0.3355,-0.0726,-0.3819,0.236,-0.137,0.1253,-0.0636,-0.0607],[-0.4196,-0.003,0.3057,0.3446,0.2837,-0.0844,0.3234,-0.2379,0.1544,-0.3184,0.1331,-0.4412,0.0017,-0.1106,0.138,0.3924,0.1108,-0.3734,-0.3998,0.1329,-0.0819,-0.1936,-0.0597,0.167,-0.0072,-0.3903,-0.0122,0.0909,0.2724,0.006,-0.4584,0.0879],[-0.1231,0.0369,0.2245,0.1085,-0.1525,-0.022,-0.0989,-0.0687,-0.1612,-0.257,-0.417,0.3495,-0.0341,-0.4006,-0.0889,-0.1279,0.2923,-0.4098,0.2909,-0.825,0.166,-0.4841,-0.0803,0.0418,0.1678,-0.2445,0.3148,0.1527,-0.2213,0.2426,0.1884,0.0993],[-0.141,-0.1788,-0.1302,-0.0927,0.1795,-0.4711,-0.0586,-0.0215,0.1138,0.485,-0.0987,-0.464,0.092,-0.4637,-0.5002,0.2569,0.2727,0.0195,0.0301,-0.0353,-0.0998,0.1853,-0.0887,0.1831,-0.4729,0.1769,-0.0393,0.3534,-0.3636,-0.0717,0.0459,-0.0024],[-0.0239,-0.1759,0.2427,-0.1859,-0.2889,0.0569,0.0197,-0.2802,0.1308,-0.0286,0.5681,0.0766,-0.0046,0.249,-0.1838,0.1618,-0.1858,-0.4132,0.0556,-0.0405,-0.0634,0.3073,0.3399,-0.0401,-0.2667,-0.2808,0.5852,0.138,-0.1145,-0.3992,0.325,-0.2002],[0.0184,-0.155,0.6553,-0.1467,0.2312,-0.1222,0.3761,0.423,0.1378,0.337,0.0516,-0.037,0.014,0.1876,0.0301,-0.4904,0.0325,-0.2684,-0.0534,0.2335,-0.4085,0.0046,-0.0439,-0.0851,0.241,0.041,-0.1986,0.4371,-0.121,0.2531,0.2666,-0.2817],[0.0078,-0.3593,-0.1615,0.1441,-0.0525,-0.2267,-0.1653,0.103,0.1671,0.0442,-0.0379,0.1929,0.2083,-0.0638,-0.0041,-0.3715,-0.3459,-0.3406,0.393,0.2625,0.2105,-0.4548,0.0848,0.0077,-0.3477,-0.6174,-0.3277,-0.2211,-0.0464,0.0618,-0.1176,0.2417],[-0.0484,-0.0047,0.2181,0.2409,-0.472,-0.1039,-0.1501,0.1552,0.2913,-0.287,-0.04,-0.2135,0.4266,0.1227,0.0868,-0.2563,0.5345,0.2446,0.1225,0.2425,-0.2278,-0.1366,-0.0756,0.4102,0.0884,0.1643,0.0638,-0.2764,-0.1582,-0.5452,0.1212,0.0143],[0.0354,0.3379,0.1442,-0.4044,0.0665,-0.2674,-0.0321,-0.1333,0.1986,0.1825,-0.2975,0.2731,0.3512,0.5208,-0.2135,0.1142,0.0055,-0.2497,0.0101,0.1168,0.4243,0.0211,0.1369,0.409,0.0085,0.1057,0.1406,-0.2972,-0.1488,0.3572,-0.3472,0.0556],[-0.0106,0.1528,0.2512,0.383,0.1101,-0.5397,-0.134,0.238,-0.2374,-0.2248,-0.1294,0.3881,-0.0555,0.1308,-0.0662,0.0695,-0.0675,0.4991,-0.1466,-0.0382,-0.2192,0.2636,0.2865,0.3149,-0.2695,-0.3272,0.1762,0.0726,0.3348,0.2257,0.2908,0.3418],[-0.2901,0.2479,-0.1536,0.1426,-0.585,-0.0131,0.3026,0.4083,0.0644,0.3905,-0.0906,-0.1791,0.0886,-0.1766,0.5964,0.355,0.0145,-0.0374,0.1483,0.3312,0.0866,0.1459,0.1761,-0.173,-0.0024,0.0467,0.4185,0.1035,0.0457,0.3692,0.096,0.1348],[0.5942,-0.4801,-0.0474,0.3445,0.3269,0.1906,-0.0327,0.1406,0.3944,-0.0253,0.2504,0.0202,0.1014,0.2033,0.073,0.3142,0.2332,0.1218,0.2309,-0.217,0.1063,-0.362,0.2368,-0.1133,-0.1964,0.2422,0.1514,-0.0247,0.0661,0.3424,0.1126,0.3127],[-0.2329,-0.2332,-0.3062,-0.4254,-0.1658,-0.3943,-0.1076,0.3331,-0.24,-0.2381,0.3671,-0.3551,-0.2177,0.2711,-0.1324,0.181,-0.269,0.0825,-0.0275,0.0407,-0.1453,-0.4122,-0.4322,0.2028,0.1598,0.0327,0.2191,-0.1499,0.0598,0.2751,0.2684,-0.0414],[-0.3953,-0.5322,-0.0373,0.0572,-0.2993,0.2213,0.0235,-0.1874,-0.141,-0.2338,-0.6598,0.1709,-0.3746,0.3326,-0.2702,0.1294,0.1105,-0.1541,0.1312,0.1731,0.0415,-0.2556,0.4899,0.034,-0.2095,0.2907,-0.3271,0.2465,0.1416,0.0278,0.0661,-0.1076],[0.4772,-0.0503,-0.0205,0.2522,-0.0629,-0.5339,0.1562,-0.0931,-0.5189,-0.1111,0.2198,0.0697,-0.15,-0.3094,0.2794,-0.0826,0.048,-0.5186,-0.1522,0.1974,0.2495,-0.0332,0.2006,0.218,-0.0348,0.5058,-0.1156,-0.1325,0.0071,-0.0703,0.0664,-0.2859],[-0.1987,-0.0481,-0.1692,0.3335,0.2928,0.1571,0.2042,0.2642,-0.0029,-0.0694,0.099,-0.1599,-0.0605,-0.0538,-0.0659,0.0361,-0.4093,0.0041,0.5836,-0.0481,0.2817,0.4685,0.1058,0.6027,0.4826,-0.0143,-0.108,0.1487,-0.1525,-0.1777,0.0797,0.0025],[-0.3864,-0.0532,-0.1837,0.2036,-0.0039,0.1413,0.185,-0.0219,0.0238,0.0275,0.2231,0.3543,0.3298,0.0362,-0.0404,-0.0292,-0.1336,-0.3922,-0.2014,0.093,-0.3176,0.4367,-0.6469,0.0028,-0.1558,0.4842,-0.0333,-0.1164,0.0886,0.0273,0.2882,0.6084]],"b2":[-0.0645,-0.0487,0.0768,0.0217,0.0336,-0.0349,0.091,0.0413,0.0797,-0.0822,-0.01,0.0072,-0.0715,0.0903,-0.0416,0.0336,0.0377,0.0048,-0.0119,0.0282,0.0677,-0.0756,0.08,-0.0067,-0.0216,0.0137,0.0288,0.0426,-0.0227,-0.0249,0.0534,0.0613],"W3":[0.0521,0.0603,-0.0384,-0.0113,-0.0709,0.1043,-0.0902,-0.0851,-0.0778,0.0826,-0.0777,-0.0525,0.0778,-0.0431,0.0023,0.0207,-0.0327,0.1159,-0.0608,-0.056,-0.1043,0.0689,0.0015,0.0256,0.09,-0.0692,0.0398,-0.0042,0.117,-0.0397,-0.0344,-0.1145],"b3":-0.48986518383026123}};
+</script>
+<script src="ramp_runs.js"></script>
+<script>
+// ===================================================================== shared
+const $ = id => document.getElementById(id);
+const clip = (x, a, b) => Math.min(b, Math.max(a, x));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function hexmix(a, b, t) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b);
+  return 'rgb(' + x.map((c, i) => Math.round(c + (y[i] - c) * t)).join(',') + ')'; }
+function fitCanvas(c) { const r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return [w, h, d]; }
+
+// top-down car: centred at (x, y), pointing along angle (radians), length L, width W (px)
+function drawCar(g, x, y, ang, color, L, W) {
+  g.save(); g.translate(x, y); g.rotate(ang);
+  g.fillStyle = '#1b2228';
+  for (const dx of [-0.3 * L, 0.3 * L]) for (const dy of [-0.5 * W, 0.5 * W]) g.fillRect(dx - 0.09 * L, dy - 0.1 * W, 0.18 * L, 0.2 * W);
+  g.fillStyle = color; g.strokeStyle = '#1b2228'; g.lineWidth = Math.max(1, W * 0.06);
+  g.beginPath(); g.roundRect(-L / 2, -W / 2, L, W, W * 0.3); g.fill(); g.stroke();
+  g.fillStyle = '#27313a';
+  g.fillRect(0.06 * L, -0.34 * W, 0.2 * L, 0.68 * W);
+  g.fillRect(-0.36 * L, -0.3 * W, 0.12 * L, 0.6 * W);
+  g.restore();
+}
+// speed colour: red when stopped, human grey when near free flow; controlled car always amber
+function carColor(v, vFree, isAV) { return isAV ? css('--av') : hexmix(css('--slow'), css('--human'), clip(v / vFree, 0, 1)); }
+
+// ===================================================================== ring road (live simulation, port of ring/sim.py)
+const RN = 22, LEN = 5, DT = 0.1, V0 = 30, T = 1, A = 1, B = 1.5, S0 = 2, NOISE = 0.2, CTRL = 5, VT = 10;
+function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); }
+function ideal(L) { const h = L / RN - LEN; let lo = 0, hi = V0; for (let i = 0; i < 50; i++) { const v = (lo + hi) / 2; (1 - (v / V0) ** 4 - ((S0 + v * T) / h) ** 2 > 0) ? lo = v : hi = v; } return (lo + hi) / 2; }
+const ringPolicies = {
+  human: null,
+  rule: o => { const w = WEIGHTS.linear; let s = w[5]; for (let i = 0; i < 5; i++) s += w[i] * o[i]; return clip(s, -1, 1); },
+  ppo: o => { const p = WEIGHTS.ppo, l = (W, b, x) => W.map((r, i) => Math.tanh(r.reduce((s, w, j) => s + w * x[j], b[i])));
+    const h = l(p.W2, p.b2, l(p.W1, p.b1, o)); return clip(h.reduce((s, x, i) => s + x * p.W3[i], p.b3), -1, 1); }
+};
+let R, RING_START = null;
+function ringGaps() { const g = []; for (let i = 0; i < RN; i++) { let d = R.x[(i + 1) % RN] - R.x[i]; if (d < 0) d += R.L; g.push(d - LEN); } return g; }
+function ringStep(policy) {
+  const g = ringGaps(), acc = [];
+  if (policy && R.k % CTRL === 0) R.action = policy([R.v[0] / 10, (R.v[1] - R.v[0]) / 10, Math.min(g[0], 40) / 20, R.avgV / 10, Math.min(R.avgH, 40) / 20]);
+  if (!policy) R.action = null;
+  for (let i = 0; i < RN; i++) { const v = R.v[i], vl = R.v[(i + 1) % RN];
+    const ss = S0 + Math.max(0, v * T + v * (v - vl) / (2 * Math.sqrt(A * B)));
+    acc.push(clip(A * (1 - (v / V0) ** 4 - (ss / Math.max(g[i], 0.01)) ** 2) + NOISE * gauss(), -6, A + 0.5)); }
+  if (R.action !== null) { const v = R.v[0], vl = R.v[1], tau = DT * CTRL, b = 5;
+    const cmd = clip((clip(R.action, -1, 1) + 1) / 2 * VT - v, -1.5, 1);
+    const vs = -b * tau + Math.sqrt((b * tau) ** 2 + vl * vl + 2 * b * Math.max(g[0] - 1, 0));
+    acc[0] = clip(Math.min(cmd, (vs - v) / tau), -b, 1); }
+  for (let i = 0; i < RN; i++) { R.v[i] = Math.max(R.v[i] + acc[i] * DT, 0); R.x[i] = (R.x[i] + R.v[i] * DT) % R.L; }
+  const g2 = ringGaps(); R.avgV += DT / 30 * (R.v[0] - R.avgV); R.avgH += DT / 30 * (g2[0] - R.avgH);
+  R.t += DT; R.k++;
+  const m = R.v.reduce((a, b) => a + b) / RN, sd = Math.sqrt(R.v.reduce((a, b) => a + (b - m) ** 2, 0) / RN);
+  R.win.push(sd); if (R.win.length > 100) R.win.shift();
+  if (R.k % 10 === 0) { R.hist.push(R.win.reduce((a, b) => a + b) / R.win.length); if (R.hist.length > 300) R.hist.shift(); }
+}
+// The same jam every time: warm up 350 s of human driving once per density, then copy it.
+const ringCache = {};
+function ringReset(L) {
+  if (!ringCache[L]) {
+    R = { L, x: [], v: [], t: 0, k: 0, avgV: 0, avgH: L / RN - LEN, action: null, hist: [], win: [] };
+    for (let i = 0; i < RN; i++) { R.x.push(i * L / RN); R.v.push(0); }
+    for (let i = 0; i < 3500; i++) ringStep(null);
+    R.t = 0; R.k = 0; R.hist = []; R.win = [];
+    ringCache[L] = JSON.stringify(R);
+  }
+  R = JSON.parse(ringCache[L]);
+  R.base = (() => { const m = R.v.reduce((a, b) => a + b) / RN; return { speed: m, stopped: R.v.filter(v => v < 0.5).length }; })();
+}
+function drawRing() {
+  const c = $('view'); const [W, H] = fitCanvas(c); const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const cx = W / 2, cy = H / 2, Rpx = Math.min(W, H) * 0.39, rw = Math.min(W, H) * 0.075;
+  g.lineWidth = rw; g.strokeStyle = css('--asphalt'); g.beginPath(); g.arc(cx, cy, Rpx, 0, 7); g.stroke();
+  g.lineWidth = Math.max(1.5, rw * 0.05); g.strokeStyle = css('--lane');
+  for (const r of [Rpx + rw * 0.42, Rpx - rw * 0.42]) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); }
+  const L = 5 / R.L * 2 * Math.PI * Rpx * 0.92, Wc = rw * 0.55, vfree = ideal(R.L) * 1.1;
+  for (let i = 0; i < RN; i++) { const a = R.x[i] / R.L * 2 * Math.PI - Math.PI / 2;
+    drawCar(g, cx + Rpx * Math.cos(a), cy + Rpx * Math.sin(a), a + Math.PI / 2, carColor(R.v[i], vfree, i === 0 && ctrl !== 'human'), L, Wc); }
+  g.fillStyle = css('--ink'); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 ${Math.round(Math.min(W, H) * 0.045)}px ${css('--font')}`;
+  g.fillText(ctrl === 'human' ? '22 human drivers' : '21 humans + 1 controlled car', cx, cy - Math.min(W, H) * 0.035);
+  g.fillStyle = css('--muted'); g.font = `500 ${Math.round(Math.min(W, H) * 0.032)}px ${css('--font')}`;
+  g.fillText(`time ${Math.floor(R.t)} s  ·  ${R.L} m ring`, cx, cy + Math.min(W, H) * 0.035);
+}
+
+// ===================================================================== on-ramp (recorded runs from ramp/sim.py, test seed 0)
+const RD = window.RAMP_RUNS;
+const RAMP_START = 640;                         // start the replay at 320 s, as the human queue starts to form
+let rampFrame = RAMP_START, rampAcc = 0;
+function drawRamp() {
+  const c = $('view'); const [W, H] = fitCanvas(c); const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const run = RD.runs[ctrl], fr = run.frames[Math.min(rampFrame, run.frames.length - 1)];
+  // one continuous road: 0-400 m left to right on top, a U-turn on the right, 400-800 m right to left below
+  const half = RD.length / 2, rw = Math.max(22, Math.min(H * 0.1, W * 0.03));
+  const yTop = H * 0.24, yBot = H * 0.6, cyT = (yTop + yBot) / 2, rT = (yBot - yTop) / 2;
+  const x0 = W * 0.05, x1 = W * 0.95 - rT - rw / 2, sx = (x1 - x0) / half;
+  const toXY = x => x <= half ? [x0 + x * sx, yTop, 0] : [x1 - (x - half) * sx, yBot, Math.PI];
+  const asph = css('--asphalt'), lane = css('--lane');
+  const [mx] = toXY(RD.merge);
+  // the ramp comes in from below and to the right, joining traffic that drives to the left
+  const ang = 0.45, rl = H * 0.2;
+  g.lineCap = 'butt'; g.strokeStyle = asph; g.lineWidth = rw * 0.8;
+  g.beginPath(); g.moveTo(mx + rl * Math.cos(ang), yBot + rw / 2 + rl * Math.sin(ang)); g.lineTo(mx - rw * 0.2, yBot + rw * 0.1); g.stroke();
+  // main road with the U-turn
+  g.lineWidth = rw;
+  g.beginPath(); g.moveTo(x0 - 8, yTop); g.lineTo(x1, yTop); g.arc(x1, cyT, rT, -Math.PI / 2, Math.PI / 2); g.lineTo(x0 - 8, yBot); g.stroke();
+  g.strokeStyle = lane; g.lineWidth = 2;
+  for (const off of [-rw * 0.42, rw * 0.42]) {
+    g.beginPath(); g.moveTo(x0 - 8, yTop + off); g.lineTo(x1, yTop + off); g.arc(x1, cyT, rT - off, -Math.PI / 2, Math.PI / 2); g.lineTo(x0 - 8, yBot - off); g.stroke();
+  }
+  g.fillStyle = asph; g.fillRect(mx - rw * 0.4, yBot + rw * 0.32, rw * 2.0, rw * 0.22);      // gap in the edge line where the ramp joins
+  // labels
+  const fs = Math.round(Math.max(13, H * 0.03));
+  g.font = `600 ${fs}px ${css('--font')}`; g.textBaseline = 'alphabetic'; g.fillStyle = css('--ink');
+  g.textAlign = 'left'; g.fillText('cars enter →', x0, yTop - rw * 0.8);
+  g.textAlign = 'right'; g.fillText('400 m', x1, yTop - rw * 0.8);
+  g.textAlign = 'left'; g.fillText('← exit (800 m)', x0, yBot - rw * 0.8);
+  g.fillStyle = css('--slow'); g.textAlign = 'center';
+  g.fillText('on-ramp joins here (600 m)', mx + rl * Math.cos(ang) * 0.55, yBot + rw / 2 + rl * Math.sin(ang) + fs * 1.4);
+  // cars
+  const L = Math.max(12, 5 * sx * 1.15), Wc = rw * 0.6, xs = fr[0], vs = fr[1], av = new Set(fr[2]);
+  for (let i = 0; i < xs.length; i++) { const x = xs[i] / 10, v = vs[i] / 10; if (x < 0 || x > RD.length) continue;
+    const [px, py, h] = toXY(x);
+    drawCar(g, px, py, h, av.has(i) ? css('--av') : hexmix(css('--slow'), css('--human'), clip((v - 5) / 15, 0, 1)), L, Wc); }
+  g.fillStyle = css('--muted'); g.textAlign = 'left'; g.font = `500 ${Math.round(Math.max(13, H * 0.028))}px ${css('--font')}`;
+  g.fillText(`time ${Math.floor(rampFrame * RD.dt)} s of ${Math.floor(run.frames.length * RD.dt)} s  ·  2000 + 400 cars/hour  ·  recorded simulation, same random seed for all three`, x0, H - Math.max(14, H * 0.04));
+}
+function rampStats() {
+  const run = RD.runs[ctrl], f = run.frames[Math.min(rampFrame, run.frames.length - 1)];
+  const n = f[1].length; const m = n ? f[1].reduce((a, b) => a + b, 0) / n / 10 : 0;
+  const slow = f[1].filter(v => v < 100).length;
+  return { speed: m, slow, n };
+}
+// spread history for the ramp chart (computed once per run)
+const rampHist = {};
+for (const k of Object.keys(RD.runs)) rampHist[k] = RD.runs[k].frames.map(f => f[1].filter(v => v < 100).length);
+
+// ===================================================================== UI
+const SCENES = {
+  ring: {
+    title: 'One car against a phantom traffic jam',
+    choices: [
+      { id: 'human', name: 'Human driver', what: 'all 22 cars drive like people' },
+      { id: 'ppo', name: 'Deep RL (PPO)', what: 'neural network, ~1,300 weights' },
+      { id: 'rule', name: 'Learned rule', what: '6 numbers tuned by CMA-ES' },
+    ],
+  },
+  ramp: {
+    title: 'Cars merging from an on-ramp',
+    choices: [
+      { id: 'human', name: 'Human drivers', what: 'no controlled cars' },
+      { id: 'local', name: 'Rule, sees only the car ahead', what: 'every 10th car controlled' },
+      { id: 'aware', name: 'Rule that also sees the ramp', what: 'knows when a car is waiting to merge' },
+    ],
+  },
+};
+let scene = 'ring', ctrl = 'human', speed = 20, paused = false, last = null, acc = 0;
+function buildChoices() {
+  const box = $('choices'); box.innerHTML = '';
+  SCENES[scene].choices.forEach((c, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'choice'; b.dataset.id = c.id;
+    b.setAttribute('aria-pressed', c.id === ctrl);
+    b.innerHTML = `<span class="key">${i + 1}</span><span class="name">${c.name}</span><span class="what">${c.what}</span>`;
+    b.addEventListener('click', () => choose(c.id)); box.appendChild(b);
+  });
+}
+function choose(id) { ctrl = id; document.querySelectorAll('.choice').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id)); restart(); }
+function restart() { if (scene === 'ring') ringReset(+$('density').value); else { rampFrame = RAMP_START; rampAcc = 0; } }
+function setScene(s) {
+  scene = s; ctrl = 'human';
+  $('tab-ring').setAttribute('aria-selected', s === 'ring'); $('tab-ramp').setAttribute('aria-selected', s === 'ramp');
+  $('title').textContent = SCENES[s].title; $('density-box').hidden = s !== 'ring';
+  buildChoices(); restart();
+}
+$('tab-ring').addEventListener('click', () => setScene('ring'));
+$('tab-ramp').addEventListener('click', () => setScene('ramp'));
+document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => { speed = +b.dataset.speed;
+  document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+$('restart').addEventListener('click', restart);
+$('pause').addEventListener('click', () => { paused = !paused; $('pause').textContent = paused ? 'Play' : 'Pause'; $('pause').setAttribute('aria-pressed', paused); });
+function densityLabel() { const L = +$('density').value; $('density-out').textContent = `${Math.round(RN / L * 1000)} cars/km (${L} m)`; }
+$('density').addEventListener('input', () => { densityLabel(); restart(); });
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const n = ['1', '2', '3'].indexOf(e.key);
+  if (n >= 0) { choose(SCENES[scene].choices[n].id); e.preventDefault(); }
+  else if (e.key === 'r' || e.key === 'R') restart();
+  else if (e.key === ' ') { $('pause').click(); e.preventDefault(); }
+  else if (e.key === 'Tab') { setScene(scene === 'ring' ? 'ramp' : 'ring'); e.preventDefault(); }
+});
+
+function drawChart(values, ymax, line, label) {
+  const c = $('chart'); const [W, H, d] = fitCanvas(c); const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const pl = 30 * d, pr = 6 * d, pt = 6 * d, pb = 6 * d, X = i => pl + (W - pl - pr) * i / Math.max(1, 299), Y = v => pt + (H - pt - pb) * (1 - Math.min(v, ymax) / ymax);
+  g.strokeStyle = css('--line'); g.lineWidth = d; g.fillStyle = css('--muted'); g.font = `${11 * d}px ${css('--font')}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (const v of [0, ymax / 2, ymax]) { g.beginPath(); g.moveTo(pl, Y(v)); g.lineTo(W - pr, Y(v)); g.stroke(); g.fillText(Math.round(v), pl - 5 * d, Y(v)); }
+  if (line !== null) { g.setLineDash([6 * d, 5 * d]); g.strokeStyle = css('--good'); g.lineWidth = 2 * d; g.beginPath(); g.moveTo(pl, Y(line)); g.lineTo(W - pr, Y(line)); g.stroke(); g.setLineDash([]); }
+  g.strokeStyle = css('--ink'); g.lineWidth = 2.5 * d; g.beginPath();
+  const off = 300 - values.length; values.forEach((v, i) => i ? g.lineTo(X(i + off), Y(v)) : g.moveTo(X(i + off), Y(v))); g.stroke();
+  $('chartl').textContent = label;
+}
+
+function setStatus(ok, big, sub) { $('status').classList.toggle('ok', ok); $('status-big').textContent = big; $('status-sub').textContent = sub; }
+
+function frame(ts) {
+  if (last === null) last = ts; const dtReal = Math.min(ts - last, 100) / 1000; last = ts;
+  if (!paused) {
+    if (scene === 'ring') { acc += dtReal * speed / DT; let n = Math.min(Math.floor(acc), 600); acc -= Math.floor(acc); while (n-- > 0) ringStep(ringPolicies[ctrl]); }
+    else { rampAcc += dtReal * speed / RD.dt; const n = Math.floor(rampAcc); rampAcc -= n; rampFrame = Math.min(rampFrame + n, RD.runs[ctrl].frames.length - 1); }
+  }
+  if (scene === 'ring') {
+    drawRing();
+    const h = R.hist, sd = h.length ? h[h.length - 1] : 3, m = R.v.reduce((a, b) => a + b) / RN, stopped = R.v.filter(v => v < 0.5).length;
+    const ok = h.length > 20 && sd < 0.5;
+    setStatus(ok, ok ? 'Jam removed' : 'Stop-and-go jam', ok ? 'All cars now drive at almost the same speed.' : 'Cars keep braking to a stop and speeding up again.');
+    $('m1').textContent = m.toFixed(1); $('m1l').textContent = 'average speed of all cars (m/s)';
+    $('m1c').textContent = `with human drivers: ${R.base.speed.toFixed(1)}  ·  if nobody braked: ${ideal(R.L).toFixed(1)}`;
+    $('m2').textContent = stopped; $('m2l').textContent = 'cars standing still right now'; $('m2c').textContent = 'out of 22';
+    drawChart(h, 4, 0.5, 'Size of the jam: spread of the 22 speeds (m/s), last 5 min. Dashed line = removed.');
+  } else {
+    drawRamp();
+    const run = RD.runs[ctrl], st = rampStats(), hist = rampHist[ctrl], i0 = Math.max(RAMP_START, rampFrame - 599);
+    const vals = []; for (let i = i0; i <= rampFrame; i += 2) vals.push(hist[i]);
+    const done = run.frames[rampFrame][3] - run.frames[RAMP_START][3];
+    const hdone = RD.runs.human.frames[rampFrame][3] - RD.runs.human.frames[RAMP_START][3];
+    if (ctrl === 'human') {
+      const jam = st.slow >= 12;
+      setStatus(!jam, jam ? 'Queue at the merge' : 'Traffic is flowing', `${st.slow} cars below 10 m/s right now.`);
+    } else {
+      const d = done - hdone;
+      setStatus(d >= 0, (d >= 0 ? '+' : '') + d + ' cars vs. humans', `More cars have left the road than with human drivers at the same moment. ${st.slow} cars below 10 m/s now.`);
+    }
+    $('m1').textContent = done.toLocaleString(); $('m1l').textContent = 'cars that have left the road so far';
+    $('m1c').textContent = `human drivers at this moment: ${hdone.toLocaleString()}`;
+    $('m2').textContent = run.travel + ' s'; $('m2l').textContent = 'average travel time (whole run)';
+    $('m2c').textContent = `human drivers: ${RD.runs.human.travel} s`;
+    drawChart(vals, 50, null, 'Cars crawling below 10 m/s, last 5 min of the recording');
+  }
+  requestAnimationFrame(frame);
+}
+densityLabel(); buildChoices(); restart();
+// optional start state from the address, e.g. present.html#ramp-aware or #ring-rule (used for testing and for links)
+(() => { const h = location.hash.slice(1).split('-'); if (h[0] === 'ramp' || h[0] === 'ring') { setScene(h[0]); if (h[1]) choose(h[1]);
+  const t = +(h[2] || 0); if (t) { if (scene === 'ring') for (let i = 0; i < t * 10; i++) ringStep(ringPolicies[ctrl]); else rampFrame = Math.min(t * 2, RD.runs[ctrl].frames.length - 1); } } })();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
