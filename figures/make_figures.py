@@ -189,12 +189,43 @@ def fig_ramp_spacetime(out):
     fig.savefig(out); plt.close(fig)
 
 
+def fig_ring_spacetime(out, L=240, seed=0):
+    """Space-time diagram of a crowded ring: human drivers only vs. one AV with the learned rule."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+    sys.path.insert(0, os.path.join(ROOT, "ring"))
+    import sim
+    from controllers import Linear
+    from rollout import rollout, warm_up
+    prm = json.load(open(os.path.join(ROOT, "models", "repeat", "ring_linear_cma_seed1.json")))["params"]
+    state = warm_up(L, seed)
+    runs = [(None, rollout(L, seed, None, record=True, state=state)), (Linear(prm), rollout(L, seed, Linear(prm), record=True, state=state))]
+    cmap = LinearSegmentedColormap.from_list("speed", ["#8a1c2b", "#d1495b", "#f0c36d", "#7fb7e6", "#2a78d6"])
+    fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.4), sharey=True, constrained_layout=True)
+    for ax, (pol, r) in zip(axes, runs):
+        t, x, v = r["t"][::3] - r["t"][0], r["x"][::3], r["v"][::3]     # time since the AV took over
+        for i in range(sim.N_VEH):
+            if pol is not None and i == 0:
+                continue
+            sc = ax.scatter(t, x[:, i], c=v[:, i], cmap=cmap, vmin=0, vmax=6, s=0.3, linewidths=0, rasterized=True)
+        if pol is not None:
+            ax.scatter(t, x[:, 0], color=INK, s=0.5, linewidths=0, zorder=5, rasterized=True)
+        ax.set(title=("(a) 22 human drivers" if pol is None else "(b) 21 humans + 1 AV with the learned rule")
+               + f": {r['mean_speed']:.1f} m/s", xlabel="time after the AV takes over (s)", xlim=(0, 300), ylim=(0, L))
+        ax.grid(False)
+    axes[0].set_ylabel("position on the ring (m)")
+    cb = fig.colorbar(sc, ax=axes, fraction=0.025, pad=0.015)
+    cb.set_label("speed (m/s)"); cb.outline.set_visible(False)
+    fig.savefig(out); plt.close(fig)
+
+
 def main():
     style()
     fig_ring_comparison(os.path.join(HERE, "fig1_ring_comparison.png"))
     fig_realism(os.path.join(HERE, "fig2_realism.png"))
     fig_ramp_sweep(os.path.join(HERE, "fig3_ramp_sweep.png"))
     fig_ramp_spacetime(os.path.join(HERE, "fig4_ramp_spacetime.png"))
+    fig_ring_spacetime(os.path.join(HERE, "fig5_ring_spacetime.png"))
     print("figures written to", HERE)
 
 
