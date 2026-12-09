@@ -79,7 +79,7 @@ def rollout(seed, policy=None, av_every=10, q_main=2000.0, q_ramp=100.0, record=
             if len(s.v) == len(v_before) and np.array_equal(s.t_in, ids_before):
                 sum_a2 += (((s.v - v_before) / sim.DT) ** 2).mean()
         if record and k % 5 == 0:
-            rec.append((s.t, s.x.copy(), s.v.copy(), s.av.copy()))
+            rec.append((s.t, s.x.copy(), s.v.copy(), s.av.copy(), s.n_exited))
     mean_v = sum_v / max(n_vt, 1)
     out = dict(
         seed=seed, q_main=q_main, q_ramp=q_ramp,
